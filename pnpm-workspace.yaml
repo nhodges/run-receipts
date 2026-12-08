@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - examples/*
+minimumReleaseAge: 0
+allowBuilds:
+  esbuild: true
+  sharp: false
+
+ignoredOptionalDependencies:
+  - "@mongodb-js/zstd"
+  - "node-liblzma"

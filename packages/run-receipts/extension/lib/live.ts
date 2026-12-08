@@ -1,0 +1,46 @@
+import { esc } from "./render.ts";
+import { scriptJson } from "./html.ts";
+import { RECEIPT_CSS } from "./styles.ts";
+import { LIVE_JS } from "./live-bundle.generated.ts";
+
+export interface LivePageOptions {
+  sessionId: string;
+  base?: string;
+  token?: string;
+  timeZone?: string;
+  agentName?: string;
+  narration?: boolean;
+  maxHeight?: number;
+}
+
+/** The live view: the same renderer as the static receipt, fed by the session's event stream. */
+export function renderLiveHtml(o: LivePageOptions): string {
+  const base = o.base ?? "/eve/v1/receipts";
+  const query = o.token ? `?token=${encodeURIComponent(o.token)}` : "";
+  const config = { sessionId: o.sessionId, base, query, timeZone: o.timeZone, agentName: o.agentName, narration: o.narration };
+  const maxH = o.maxHeight ?? 620;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Live run receipt — ${esc(o.sessionId)}</title>
+<style>${RECEIPT_CSS}</style>
+</head>
+<body class="rr-page">
+<div class="rr rr-fade" style="--rr-max:${maxH}px">
+<section class="rr-card" aria-label="Agent activity">
+<div class="rr-head-slot"><header class="rr-head"><h1>Activity</h1><span class="rr-task"></span><span class="rr-count is-working" role="status" aria-live="polite">Working</span></header></div>
+<div class="rr-body" tabindex="0" role="region" aria-label="Activity log"><p class="rr-empty">Nothing happened yet</p><ol class="rr-list"></ol><button type="button" class="rr-jump">Jump to latest ↓</button></div>
+<div class="rr-foot-slot"></div>
+</section>
+<div class="rr-tools"><a class="rr-chip" href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download receipt</a></div>
+</div>
+<script type="application/json" id="rr-config">${scriptJson(config)}</script>
+<script>${LIVE_JS}</script>
+</body>
+</html>
+`;
+}

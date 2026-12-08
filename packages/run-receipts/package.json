@@ -1,0 +1,67 @@
+{
+  "name": "run-receipts",
+  "version": "0.1.0",
+  "description": "Activity-log receipts for eve agent runs: a live timeline while the agent works, and a self-contained HTML receipt when it's done.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nhodges/run-receipts.git",
+    "directory": "packages/run-receipts"
+  },
+  "keywords": [
+    "eve",
+    "eve-extension",
+    "agents",
+    "activity-log",
+    "observability"
+  ],
+  "bin": {
+    "run-receipts": "./dist/cli.mjs"
+  },
+  "eve": {
+    "extension": {
+      "source": "./extension",
+      "dist": "./dist/extension"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./tools": {
+      "types": "./dist/tools/index.d.ts",
+      "default": "./dist/tools/index.mjs"
+    },
+    "./core": {
+      "types": "./extension/lib/index.ts",
+      "default": "./dist/core.mjs"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs live && eve extension build && node scripts/build.mjs lib",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc",
+    "golden:update": "UPDATE_GOLDEN=1 node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.x",
+    "esbuild": "^0.27.0",
+    "eve": "1.10.0",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "eve": "*"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

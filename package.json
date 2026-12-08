@@ -1,0 +1,10 @@
+{
+  "name": "run-receipts-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter run-receipts build",
+    "test": "pnpm --filter run-receipts test",
+    "demo": "pnpm --filter coding-agent demo"
+  }
+}
