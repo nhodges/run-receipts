@@ -10,18 +10,18 @@ BUILD
  4:01:55 PM · │  Probe    rewrote [price.js] +1 -1
  4:01:55 PM · ├┐ Probe    split the work between [Tester] [Docs]
  4:01:55 PM · │● Tester   created [tester.txt] +1 -0
- 4:01:56 PM · ├┘ Probe    merged in the work from [Tester]
+ 4:01:56 PM · ├┘ Probe    got the result from [Tester]
               │             “tester finished.”
- 4:01:56 PM · ├┘ Probe    merged in the work from [Docs]
+ 4:01:56 PM · ├┘ Probe    got the result from [Docs]
               │             “docs finished.”
  4:01:56 PM · │  Probe    wrapped up
               │             “Done: pricing tiers added; tests drafted by tester, docs by docs.”
 
 ------------------------------------------------
 Agents        Probe, Tester, Docs
-Files         src/price.js, tester.txt
+Changed       src/price.js, tester.txt
 Lines         +2 -1
-Failed/warn   0 / 0
+Failed steps  0 · warnings 0
 Tokens        2819 in / 179 out
 Model         eve-mock/model
 Outcome       completed

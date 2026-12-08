@@ -1,6 +1,6 @@
 import type { Agent, Chip, Entry, Fact, FoldOptions, Lane, Receipt, SessionStream, Totals } from "./types.ts";
 import { lineDiff, splitLines } from "./diff.ts";
-import { redact as redactText } from "./redact.ts";
+import { redact as redactText, safeLink } from "./redact.ts";
 
 export const PHASES = ["Plan", "Build", "Test"] as const;
 const PHASE_RANK: Record<string, number> = { Plan: 0, Build: 1, Test: 2 };
@@ -156,7 +156,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
         if (f.data?.runtime?.agentName) agentNameOf.set(sid, f.data.runtime.agentName);
         eveVersion ??= f.data?.runtime?.eveVersion;
       }
-      if (f.type === "child.opened" && f.data?.sessionId && f.data?.owner?.callId) {
+      if (f.type === "child.opened" && typeof f.data?.sessionId === "string" && /^[A-Za-z0-9_-]{6,128}$/.test(f.data.sessionId) && f.data?.owner?.callId) {
         if (!parentOf.has(f.data.sessionId)) parentOf.set(f.data.sessionId, { sessionId: sid, callId: f.data.owner.callId });
         if (f.data.name && !agentNameOf.has(f.data.sessionId)) agentNameOf.set(f.data.sessionId, f.data.name);
       }
@@ -180,7 +180,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
   const ensureAgent = (sid: string): string => {
     const existing = agentIdOf.get(sid);
     if (existing) return existing;
-    const raw = sid === rootId ? options.agentName ?? agentNameOf.get(sid) ?? "Agent" : agentNameOf.get(sid) ?? "Sub-agent";
+    const raw = R(sid === rootId ? options.agentName ?? agentNameOf.get(sid) ?? "Agent" : agentNameOf.get(sid) ?? "Sub-agent");
     const name = displayName(raw);
     let id = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "agent";
     let n = 2;
@@ -207,6 +207,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
   let cost = 0;
   let hasCost = false;
   const files = new Set<string>();
+  const changed = new Set<string>();
   const models = new Set<string>();
 
   for (const sid of [...sessionRank.keys()]) {
@@ -279,7 +280,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           }
           break;
         case "model.started":
-          if (d.modelId) models.add(String(d.modelId));
+          if (d.modelId) models.add(R(String(d.modelId)));
           break;
         case "usage.recorded": {
           const u = d.usage ?? {};
@@ -335,7 +336,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
             // Parallel delegations from one model step share one fork row.
             const key = String(runId ?? callId);
             let fork = forkByRun.get(key);
-            const agentChip: Chip = { kind: "agent", label: displayName(name), title: R(trunc(textOf(input.message ?? input), 200)) };
+            const agentChip: Chip = { kind: "agent", label: displayName(name), title: trunc(R(textOf(input.message ?? input)), 200) };
             if (!fork) {
               const q = takeQuote(runId);
               fork = push({ id: `${sid}:fork:${callId}`, kind: "fork", action: "", chips: [], status: "done", at: f.at, forks: [], quote: q, quoteStyle: q ? "aside" : undefined }, 1);
@@ -360,7 +361,10 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           const e = push({ id: `${sid}:call:${callId}`, ...entry, status: "running", at: f.at, quote: q, quoteStyle: q ? "aside" : undefined });
           e._phaseHint = entry._phaseHint;
           pending.set(callId, { entry: e, name, kind: String(capb.kind ?? "tool"), input, session: sid });
-          if (entry.chips[0]?.kind === "file" && entry.chips[0].title) files.add(entry.chips[0].title);
+          if (entry.chips[0]?.kind === "file" && entry.chips[0].title) {
+            files.add(entry.chips[0].title);
+            if (entry.kind === "edit") changed.add(entry.chips[0].title);
+          }
           break;
         }
         case "call.started": {
@@ -381,7 +385,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
             const m = push({
               id: `${sid}:merge:${callId}`,
               kind: "merge",
-              action: outcomeOk ? "merged in the work from" : "got no result from",
+              action: outcomeOk ? "got the result from" : "got no result from",
               chips: [{ kind: "agent", label, agent: child ? agentIdOf.get(child) : undefined }],
               quote: outcomeOk ? trunc(R(textOf(d.output)).trim(), 240) || undefined : undefined,
               quoteStyle: "aside",
@@ -480,6 +484,11 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     for (const c of e.chips) {
       c.label = R(c.label);
       if (c.title) c.title = R(c.title);
+      if (c.href && options.redact !== false) {
+        const href = safeLink(c.href);
+        if (href) c.href = href;
+        else delete c.href;
+      }
     }
   }
   for (const e of entries) {
@@ -493,6 +502,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     }
   }
   totals.files = [...new Set([...files].map(R))].sort();
+  totals.filesChanged = [...new Set([...changed].map(R))].sort();
   totals.models = [...models].sort();
   totals.subagents = lanes.size;
   totals.durationMs = startedAt && endedAt ? Math.max(0, ms(endedAt) - ms(startedAt)) : 0;
@@ -545,8 +555,8 @@ export function describeCall(name: string, capb: any, input: any, R: (s: string)
       try {
         host = new URL(host).host;
       } catch {}
-      const href = /^https?:\/\//.test(String(input?.url ?? "")) ? R(String(input.url)) : undefined;
-      return { kind: "read", action: "fetched", chips: [{ kind: "link", label: host || "a page", href, title: href }], _phaseHint: "Plan" };
+      const href = safeLink(String(input?.url ?? ""));
+      return { kind: "read", action: "fetched", chips: [{ kind: "link", label: R(host) || "a page", href, title: href }], _phaseHint: "Plan" };
     }
     case "bash": {
       const cmd = R(String(input?.command ?? ""));
@@ -604,6 +614,12 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
   }
 
   if (!ok) {
+    // A failed or cancelled write may still have changed files: drop pre-images rather than guess later diffs.
+    if (short === "bash") known.clear();
+    else if (short === "write_file" || short === "edit_file") {
+      const p0 = typeof p.input?.filePath === "string" ? p.input.filePath : typeof p.input?.path === "string" ? p.input.path : undefined;
+      if (p0) known.delete(relPath(String(p0)));
+    }
     const failed = d.outcome === "failed" || d.outcome === "error";
     e.status = failed ? "failed" : "warning";
     e.badge = { text: failed ? "failed" : String(d.outcome), tone: failed ? "fail" : "warn" };
@@ -656,7 +672,7 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
       if (exact) e.diff = { added, removed };
       let before = known.get(key);
       if (before !== undefined) {
-        for (const ed of edits) before = before.replace(ed.oldText, ed.newText);
+        for (const ed of edits) before = before.replace(ed.oldText, () => ed.newText);
         known.set(key, before);
       }
     } else {
@@ -675,7 +691,7 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
         e.status = "failed";
         e.badge = { text: s.total ? `${s.failed} of ${s.total} failed` : `${s.failed} failed`, tone: "fail" };
         const failing = text.split("\n").filter((l) => /^\s*(not ok\b|✖ (?!failing tests)|FAIL\b|✗ )/.test(l)).map((l) => l.trim().replace(/\s*\(\d+(\.\d+)?ms\)$/, ""));
-        if (failing.length) e.detail = R(trunc([...new Set(failing)].slice(0, 8).join("\n"), 600));
+        if (failing.length) e.detail = trunc(R([...new Set(failing)].slice(0, 8).join("\n")), 600);
       } else if (exit !== 0) {
         e.status = "failed";
         e.badge = { text: `exit ${exit}`, tone: "fail" };
@@ -692,8 +708,11 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
     const text = textOf(out);
     const pr = PR_URL.exec(text);
     if (pr) {
-      e.chips.push({ kind: "pr", label: `PR #${pr[3]}`, href: pr[0], title: `${pr[1]}/${pr[2]}#${pr[3]}` });
-      if (e.action === "used") e.action = "opened";
+      // A tool can mark its result as a stand-in ({ stub: true }); the receipt says so instead of implying a real PR.
+      const stub = out && typeof out === "object" && (out as any).stub === true;
+      e.chips.push({ kind: "pr", label: `PR #${pr[3]}${stub ? " (stub)" : ""}`, href: pr[0], title: `${pr[1]}/${pr[2]}#${pr[3]}${stub ? " (stub)" : ""}` });
+      // Only a tool whose name says it opens pull requests "opened" one; anything else just linked it.
+      if (e.action === "used") e.action = /(^|[_-])(pr|pull|pull[_-]?request)s?($|[_-])/i.test(short) ? "opened" : "linked";
       e.chips = e.chips.filter((c) => c.kind !== "tool");
     }
   }

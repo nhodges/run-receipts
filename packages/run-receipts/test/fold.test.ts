@@ -60,18 +60,18 @@ test("entries keep event order; replayed lines are deduplicated", () => {
 function forkFixture(returned: { a: boolean; b: boolean }, bOutcome = "completed") {
   const root = stream("s_root", [
     ...start(),
-    call("ca", "checkout", { message: "Set up plans" }, "agent", "run_1"),
-    call("cb", "copy", { message: "Draft copy" }, "agent", "run_1"),
-    ["child.opened", { sessionId: "s_a", name: "checkout", owner: { callId: "ca" } }],
-    ["child.opened", { sessionId: "s_b", name: "copy", owner: { callId: "cb" } }],
-    call("c3", "write_file", { path: "src/Table.tsx", content: "a\nb\nc\n" }, "tool", "run_2"),
+    call("ca", "billing", { message: "Audit the money code" }, "agent", "run_1"),
+    call("cb", "docs", { message: "Update the docs" }, "agent", "run_1"),
+    ["child.opened", { sessionId: "s_a", name: "billing", owner: { callId: "ca" } }],
+    ["child.opened", { sessionId: "s_b", name: "docs", owner: { callId: "cb" } }],
+    call("c3", "write_file", { path: "src/report.ts", content: "a\nb\nc\n" }, "tool", "run_2"),
     settled("c3", { existed: false }),
-    ...(returned.a ? [settled("ca", "plans ready")] : []),
-    ...(returned.b ? [settled("cb", bOutcome === "completed" ? "copy drafted" : undefined, bOutcome)] : []),
+    ...(returned.a ? [settled("ca", "audit done")] : []),
+    ...(returned.b ? [settled("cb", bOutcome === "completed" ? "docs updated" : undefined, bOutcome)] : []),
     ...end,
   ]);
-  const a = stream("s_a", [["session.started", { parent: { sessionId: "s_root", callId: "ca" }, runtime: { agentName: "checkout" } }], call("a1", "edit_file", { path: "checkout.ts", edits: [{ oldText: "x\n", newText: "y\nz\n" }] }), settled("a1", { replacements: 1 })], Date.parse("2026-12-08T09:12:05Z"));
-  const b = stream("s_b", [["session.started", { parent: { sessionId: "s_root", callId: "cb" }, runtime: { agentName: "copy" } }], call("b1", "read_file", { path: "copy.md" }), settled("b1", { content: "", truncated: false })], Date.parse("2026-12-08T09:12:06Z"));
+  const a = stream("s_a", [["session.started", { parent: { sessionId: "s_root", callId: "ca" }, runtime: { agentName: "billing" } }], call("a1", "edit_file", { path: "money.ts", edits: [{ oldText: "x\n", newText: "y\nz\n" }] }), settled("a1", { replacements: 1 })], Date.parse("2026-12-08T09:12:05Z"));
+  const b = stream("s_b", [["session.started", { parent: { sessionId: "s_root", callId: "cb" }, runtime: { agentName: "docs" } }], call("b1", "read_file", { path: "README.md" }), settled("b1", { content: "", truncated: false })], Date.parse("2026-12-08T09:12:06Z"));
   return [root, a, b];
 }
 
@@ -81,7 +81,7 @@ test("parallel sub-agent calls fork from one row and merge back where their resu
   const fork = r.entries.find((e) => e.kind === "fork")!;
   assert.deepEqual(fork.forks, ["s_a", "s_b"]);
   assert.equal(fork.action, "split the work between");
-  assert.deepEqual(fork.chips.map((c) => c.label), ["Checkout", "Copy"]);
+  assert.deepEqual(fork.chips.map((c) => c.label), ["Billing", "Docs"]);
   const merges = r.entries.filter((e) => e.kind === "merge");
   assert.deepEqual(merges.map((m) => m.merges), [["s_a"], ["s_b"]]);
   // fork comes first, each lane's rows sit between the fork and that lane's merge
@@ -91,7 +91,7 @@ test("parallel sub-agent calls fork from one row and merge back where their resu
   assert.ok(idx((e) => e.lane === "s_b") < idx((e) => e.kind === "merge" && e.merges?.[0] === "s_b"));
   assert.ok(r.lanes.every((l) => l.returned));
   assert.equal(kinds.filter((k) => k.startsWith("open")).length, 0);
-  assert.equal(r.agents.map((a) => a.name).join(","), "Builder,Checkout,Copy");
+  assert.equal(r.agents.map((a) => a.name).join(","), "Builder,Billing,Docs");
 });
 
 test("a sub-agent whose result never comes back stays open: 'No return recorded'", () => {
@@ -187,12 +187,12 @@ test("phases are Plan → Build → Test and never step back, unless the agent m
       call("t", "bash", { command: "npx vitest run" }), settled("t", { exitCode: 0, stdout: "Tests  3 passed (3)" }),
       call("f", "edit_file", { path: "a", edits: [{ oldText: "x", newText: "y" }] }), settled("f", { replacements: 1 }),
       call("p", "receipts__phase", { phase: "Review" }), settled("p", { runReceipts: "phase", phase: "Review" }),
-      call("n", "receipts__note", { text: "Ping @maya before merging" }), settled("n", { runReceipts: "note", text: "Ping @maya before merging" }),
+      call("n", "receipts__note", { text: "Ping @dana before release" }), settled("n", { runReceipts: "note", text: "Ping @dana before release" }),
       ...end,
     ]),
   ]);
   assert.deepEqual(r.entries.map((e) => `${e.phase}:${e.kind}`), ["Plan:read", "Build:edit", "Test:test", "Test:edit", "Review:note"]);
-  assert.equal(r.entries.at(-1)!.quote, "Ping @maya before merging");
+  assert.equal(r.entries.at(-1)!.quote, "Ping @dana before release");
   // an app tool that happens to be called "note" is not mistaken for ours
   const other = foldReceipt([stream("s_root", [...start(), call("n", "crm__note", { text: "hi" }), settled("n", { ok: true }), ...end])]);
   assert.equal(other.entries[0]!.kind, "tool");
@@ -214,9 +214,16 @@ test("narration becomes a quote on the next row; the final reply is a 'wrapped u
 });
 
 test("PR links in tool output become PR chips", () => {
-  const r = foldReceipt([stream("s_root", [...start(), call("p", "open_pr", { title: "x" }), settled("p", { url: "https://github.com/acme/web/pull/482" }), ...end])]);
-  assert.deepEqual(r.entries[0]!.chips, [{ kind: "pr", label: "PR #482", href: "https://github.com/acme/web/pull/482", title: "acme/web#482" }]);
+  const r = foldReceipt([stream("s_root", [...start(), call("p", "open_pr", { title: "x" }), settled("p", { url: "https://github.com/acme/shop/pull/57" }), ...end])]);
+  assert.deepEqual(r.entries[0]!.chips, [{ kind: "pr", label: "PR #57", href: "https://github.com/acme/shop/pull/57", title: "acme/shop#57" }]);
   assert.equal(r.entries[0]!.action, "opened");
+});
+
+test("a stubbed PR says so, and a tool that only mentions a PR 'linked' it", () => {
+  const stub = foldReceipt([stream("s_root", [...start(), call("p", "open_pr", { title: "x" }), settled("p", { url: "https://github.com/acme/shop/pull/57", stub: true }), ...end])]);
+  assert.equal(stub.entries[0]!.chips[0]!.label, "PR #57 (stub)");
+  const linked = foldReceipt([stream("s_root", [...start(), call("s", "search_issues", { q: "x" }), settled("s", { text: "see https://github.com/acme/shop/pull/57" }), ...end])]);
+  assert.equal(linked.entries[0]!.action, "linked");
 });
 
 test("failed turns are recorded as errors", () => {
@@ -269,13 +276,13 @@ test("secrets in commands and quotes are redacted", () => {
 
 test("a cancelled sub-agent is a warning, a failed one is red; both close their lane", () => {
   const cancelled = foldReceipt(forkFixture({ a: true, b: true }, "cancelled"), { final: true });
-  const m = cancelled.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Copy")!;
+  const m = cancelled.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Docs")!;
   assert.equal(m.action, "got no result from");
   assert.equal(m.status, "warning");
   assert.equal(m.badge?.tone, "warn");
   assert.equal(cancelled.lanes.find((l) => l.id === "s_b")!.returned, true);
   const failed = foldReceipt(forkFixture({ a: true, b: true }, "failed"), { final: true });
-  assert.equal(failed.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Copy")!.status, "failed");
+  assert.equal(failed.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Docs")!.status, "failed");
 });
 
 test("a phase the agent names sticks until it names another", () => {

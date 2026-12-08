@@ -8,7 +8,9 @@ import { renderReceiptHtml } from "../extension/lib/html.ts";
 import { renderTranscript } from "../extension/lib/text.ts";
 import { renderLiveHtml } from "../extension/lib/live.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
-import { collectSessions } from "../extension/lib/collect.ts";
+import { collectSessions, isSubSession } from "../extension/lib/collect.ts";
+import { containedPath, isSessionId } from "../extension/lib/ids.ts";
+import { liveReceipts } from "../extension/lib/live-feed.ts";
 import type { SessionStream } from "../extension/lib/types.ts";
 
 const HELP = `run-receipts — activity-log receipts for eve agent runs
@@ -17,17 +19,20 @@ Usage:
   run-receipts render <root.ndjson> [child.ndjson ...] [-o receipt.html] [--txt t.txt] [--json r.json]
       Fold recorded session streams into a receipt. A file named <sessionId>.ndjson
       uses its stem as the session id; pass id=path to name it explicitly.
-  run-receipts fetch <eve-url> <sessionId> [-o dir] [-H "Header: value"]
+  run-receipts fetch <eve-url> <sessionId> [-o dir] [-H "Header: value"] [--raw]
       Read a session and its sub-agent sessions from a running eve app (follow=false)
-      and write <sessionId>.html, .txt, .json and the raw .ndjson streams.
+      and write <sessionId>.html, .txt and .json. --raw also writes the unredacted
+      .ndjson streams (raw session data: don't share them).
   run-receipts watch <eve-url> <sessionId> [--port 4747] [-H "Header: value"]
-      Serve the live view on localhost for any eve app, no extension needed.
+      Serve the live view of that one run on 127.0.0.1, no extension needed.
 
 Options:
   --tz <IANA zone>    Time zone for row times (default: this machine's)
   --theme light|dark  Force a theme in the static receipt (default: follows the viewer)
   --agent <name>      Display name for the main agent
 `;
+
+const BOOLEAN_FLAGS = new Set(["raw"]);
 
 function args(argv: string[]) {
   const pos: string[] = [];
@@ -36,7 +41,7 @@ function args(argv: string[]) {
     const a = argv[i]!;
     if (a.startsWith("-")) {
       const k = a.replace(/^-+/, "");
-      const v = argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--") ? argv[++i]! : "true";
+      const v = !BOOLEAN_FLAGS.has(k) && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--") ? argv[++i]! : "true";
       (opt[k] ??= []).push(v);
     } else pos.push(a);
   }
@@ -52,8 +57,8 @@ function headersOf(list: string[] = []): Record<string, string> {
   return h;
 }
 
-async function* httpStream(url: string, headers: Record<string, string>): AsyncIterable<unknown> {
-  const res = await fetch(url, { headers: { accept: "application/x-ndjson", ...headers } });
+async function* httpStream(url: string, headers: Record<string, string>, signal?: AbortSignal): AsyncIterable<unknown> {
+  const res = await fetch(url, { headers: { accept: "application/x-ndjson", ...headers }, signal });
   if (!res.ok || !res.body) throw new Error(`GET ${url} → HTTP ${res.status}`);
   let buf = "";
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
@@ -94,18 +99,21 @@ async function main() {
   if (cmd === "fetch") {
     const [url, sessionId] = a.pos;
     if (!url || !sessionId) throw new Error("fetch: run-receipts fetch <eve-url> <sessionId>");
+    if (!isSessionId(sessionId)) throw new Error(`fetch: not a session id: ${JSON.stringify(sessionId)}`);
     const headers = headersOf(a.opt.H ?? a.opt.header);
     const base = url.replace(/\/$/, "");
     const streams = await collectSessions(sessionId, (id) => httpStream(`${base}/eve/v1/session/${encodeURIComponent(id)}/stream?follow=false`, headers));
     const dir = resolve(a.one("o") ?? ".");
     await mkdir(dir, { recursive: true });
-    for (const s of streams) await writeFile(join(dir, `${s.sessionId}.ndjson`), s.records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    const raw = a.one("raw") === "true";
+    // Every file name is a validated session id, and every path must stay inside the output directory.
+    if (raw) for (const s of streams) if (isSessionId(s.sessionId)) await writeFile(containedPath(dir, `${s.sessionId}.ndjson`), s.records.map((r) => JSON.stringify(r)).join("\n") + "\n");
     const receipt = foldReceipt(streams, { final: true, agentName });
-    await writeFile(join(dir, `${sessionId}.html`), renderReceiptHtml(receipt, { timeZone: tz }));
-    await writeFile(join(dir, `${sessionId}.txt`), renderTranscript(receipt, { timeZone: tz }));
-    await writeFile(join(dir, `${sessionId}.json`), JSON.stringify(receipt, null, 2));
+    await writeFile(containedPath(dir, `${sessionId}.html`), renderReceiptHtml(receipt, { timeZone: tz }));
+    await writeFile(containedPath(dir, `${sessionId}.txt`), renderTranscript(receipt, { timeZone: tz }));
+    await writeFile(containedPath(dir, `${sessionId}.json`), JSON.stringify(receipt, null, 2));
     process.stdout.write(renderTranscript(receipt, { timeZone: tz }));
-    process.stderr.write(`\nwrote ${join(dir, sessionId)}.{html,txt,json} and ${streams.length} stream file(s)\n`);
+    process.stderr.write(`\nwrote ${join(dir, sessionId)}.{html,txt,json}${raw ? ` and ${streams.length} raw stream file(s)` : ""}\n`);
     return;
   }
 
@@ -115,33 +123,45 @@ async function main() {
     const headers = headersOf(a.opt.H ?? a.opt.header);
     const base = url.replace(/\/$/, "");
     const port = Number(a.one("port", "4747"));
+    if (!isSessionId(sessionId)) throw new Error(`watch: not a session id: ${JSON.stringify(sessionId)}`);
+    const follow = (sid: string, signal?: AbortSignal) => httpStream(`${base}/eve/v1/session/${encodeURIComponent(sid)}/stream${signal ? "" : "?follow=false"}`, headers, signal);
     const server = createServer(async (req, res) => {
+      // Only this machine, only this run: refuse other Host headers (DNS rebinding) and other session ids.
+      if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host ?? "")) {
+        res.writeHead(403);
+        return void res.end("Forbidden");
+      }
       const u = new URL(req.url ?? "/", "http://127.0.0.1");
-      const m = /^\/eve\/v1\/receipts\/([A-Za-z0-9_-]{6,128})(\/stream|\/receipt\.html)?$/.exec(u.pathname);
-      if (u.pathname === "/" ) {
+      if (u.pathname === "/") {
         res.writeHead(302, { location: `/eve/v1/receipts/${sessionId}` });
         return void res.end();
       }
-      if (!m) {
+      const m = /^\/eve\/v1\/receipts\/([A-Za-z0-9_-]{6,128})(\/live|\/receipt\.html)?$/.exec(u.pathname);
+      if (!m || m[1] !== sessionId) {
         res.writeHead(404);
         return void res.end("Not found");
       }
-      const id = m[1]!;
       try {
         if (!m[2]) {
           res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-          return void res.end(renderLiveHtml({ sessionId: id, timeZone: tz, agentName }));
+          return void res.end(renderLiveHtml({ sessionId, timeZone: tz, agentName }));
         }
         if (m[2] === "/receipt.html") {
-          const streams = await collectSessions(id, (sid) => httpStream(`${base}/eve/v1/session/${encodeURIComponent(sid)}/stream?follow=false`, headers));
-          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          const streams = await collectSessions(sessionId, (sid) => follow(sid));
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
           return void res.end(renderReceiptHtml(foldReceipt(streams, { final: true, agentName }), { timeZone: tz }));
         }
-        const upstream = await fetch(`${base}/eve/v1/session/${encodeURIComponent(id)}/stream`, { headers });
-        res.writeHead(upstream.status, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
-        if (!upstream.body) return void res.end();
-        req.on("close", () => void upstream.body?.cancel().catch(() => {}));
-        for await (const chunk of upstream.body) res.write(chunk);
+        if (await isSubSession((sid) => follow(sid), sessionId)) {
+          res.writeHead(404);
+          return void res.end("Open the run's root session; sub-agent sessions are shown inside it.");
+        }
+        // Folded and redacted here; the browser gets receipts, never raw session data.
+        const abort = new AbortController();
+        req.on("close", () => abort.abort());
+        res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
+        for await (const snap of liveReceipts(sessionId, (sid, signal) => follow(sid, signal), { agentName }, abort.signal)) {
+          if (!res.write(JSON.stringify(snap) + "\n")) await new Promise((ok) => res.once("drain", ok));
+        }
         res.end();
       } catch (err) {
         if (!res.headersSent) res.writeHead(502);

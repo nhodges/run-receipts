@@ -13,7 +13,7 @@ function hostileReceipt() {
     stream("s_root", [
       ["session.started", { runtime: { agentName: `bad<b>agent` } }],
       ["delivery.consumed", { parts: [{ kind: "text", text: `Task ${hostile}` }] }],
-      ["content.completed", { kind: "text", phase: "narration", value: `note ${hostile} @maya` }, { runId: "r" }],
+      ["content.completed", { kind: "text", phase: "narration", value: `note ${hostile} @dana` }, { runId: "r" }],
       ["call.requested", { callId: "c", capability: { kind: "tool", name: "bash" }, input: { command: `echo "${hostile}"` }, owner: { runId: "r" } }],
       ["call.settled", { callId: "c", outcome: "completed", output: { exitCode: 0, stdout: "" } }],
       ["call.requested", { callId: "l", capability: { kind: "tool", name: "web_fetch" }, input: { url: "javascript:alert(3)" }, owner: { runId: "r2" } }],
@@ -44,7 +44,7 @@ test("hostile text is escaped everywhere, including the embedded JSON", () => {
   const json = html.slice(html.indexOf('id="rr-data">'), html.indexOf("</script>", html.indexOf('id="rr-data">')));
   assert.ok(!json.includes("</script"), "JSON cannot close its script element");
   assert.ok(!/href="javascript:/i.test(html), "non-http links are dropped");
-  assert.match(html, /<span class="m">@maya<\/span>/);
+  assert.match(html, /<span class="m">@dana<\/span>/);
 });
 
 test("receipt markup shows fork, merge, note, failure and phases", () => {

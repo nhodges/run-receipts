@@ -99,7 +99,10 @@ export interface Totals {
   warnings: number;
   added: number;
   removed: number;
+  /** Every file the run read or changed. */
   files: string[];
+  /** Files the run wrote or edited (shell writes can't be attributed and aren't counted). */
+  filesChanged?: string[];
   durationMs: number;
   inputTokens: number;
   outputTokens: number;

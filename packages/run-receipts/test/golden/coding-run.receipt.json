@@ -274,7 +274,7 @@
       "phase": "Build",
       "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-docs",
       "kind": "merge",
-      "action": "merged in the work from",
+      "action": "got the result from",
       "chips": [
         {
           "kind": "agent",
@@ -296,7 +296,7 @@
       "phase": "Build",
       "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-reviewer",
       "kind": "merge",
-      "action": "merged in the work from",
+      "action": "got the result from",
       "chips": [
         {
           "kind": "agent",
@@ -435,6 +435,11 @@
       "run-receipts-demo/scripted-docs",
       "run-receipts-demo/scripted-reviewer"
     ],
-    "subagents": 2
+    "subagents": 2,
+    "filesChanged": [
+      "README.md",
+      "src/invoice.js",
+      "src/money.js"
+    ]
   }
 }

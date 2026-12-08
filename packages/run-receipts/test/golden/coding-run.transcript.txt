@@ -18,9 +18,9 @@ BUILD
  4:53:49 PM · │● Reviewer left a note
               │             “formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change.”
  4:53:49 PM · │  Atlas    edited [invoice.js] +7 -3
- 4:53:49 PM · ├┘ Atlas    merged in the work from [Docs]
+ 4:53:49 PM · ├┘ Atlas    got the result from [Docs]
               │             “README now documents cents math and the tax-inclusive mode.”
- 4:53:49 PM · ├┘ Atlas    merged in the work from [Reviewer]
+ 4:53:49 PM · ├┘ Atlas    got the result from [Reviewer]
               │             “One risk outside invoice.js: formatAmount uses parseFloat; display-only today.”
 
 TEST
@@ -38,9 +38,10 @@ SHIP
 
 ------------------------------------------------
 Agents        Atlas, Reviewer, Docs
-Files         README.md, src/format.js, src/invoice.js, src/money.js, test/invoice.test.js
+Changed       README.md, src/invoice.js, src/money.js
+Only read     src/format.js, test/invoice.test.js
 Lines         +23 -6
-Failed/warn   1 / 0
+Failed steps  1 · warnings 0
 Tokens        15679 in / 996 out
 Model         run-receipts-demo/scripted-coding-run, run-receipts-demo/scripted-docs, run-receipts-demo/scripted-reviewer
 Outcome       completed

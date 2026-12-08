@@ -29,4 +29,4 @@ export function checkAccess(request: Request, cfg: AccessConfig): Response | und
   return undefined;
 }
 
-export const SESSION_ID = /^[A-Za-z0-9_-]{6,128}$/;
+export { SESSION_ID } from "./ids.ts";

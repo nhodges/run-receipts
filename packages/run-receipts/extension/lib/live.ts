@@ -30,7 +30,7 @@ export function renderLiveHtml(o: LivePageOptions): string {
 <style>${RECEIPT_CSS}</style>
 </head>
 <body class="rr-page">
-<div class="rr rr-fade" style="--rr-max:min(${maxH}px,64vh)">
+<div class="rr rr-fade rr-live" style="--rr-max:min(${maxH}px,64vh)">
 <section class="rr-card" aria-label="Agent activity">
 <div class="rr-head-slot"><header class="rr-head"><h1>Activity</h1><span class="rr-task"></span><span class="rr-count is-working" role="status" aria-live="polite">Working</span></header></div>
 <div class="rr-body" tabindex="0" role="region" aria-label="Activity log"><p class="rr-empty">Waiting for the first event…</p><ol class="rr-list"></ol><button type="button" class="rr-jump">Jump to latest ↓</button></div>

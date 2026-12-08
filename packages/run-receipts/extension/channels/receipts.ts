@@ -6,6 +6,8 @@ import { foldReceipt } from "../lib/fold.ts";
 import { renderReceiptHtml } from "../lib/html.ts";
 import { renderLiveHtml } from "../lib/live.ts";
 import { renderTranscript } from "../lib/text.ts";
+import { liveReceipts, snapshotBody } from "../lib/live-feed.ts";
+import { isSubSession } from "../lib/collect.ts";
 
 const noStore = { "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
@@ -33,26 +35,20 @@ export default defineChannel({
       const html = renderLiveHtml({ sessionId: params.sessionId!, token, timeZone: cfg.timeZone, agentName: cfg.agentName, narration: cfg.narration });
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", ...noStore } });
     }),
-    // Event stream for the live view (this session or any sub-agent session it opened).
-    GET("/eve/v1/receipts/:sessionId/stream", async (request, { attachSession, params }) => {
+    // Snapshots for the live view: folded and redacted on the server, one receipt per line. The server follows
+    // the opened session and the sub-agent sessions it opens; the browser never chooses which session to read
+    // and never receives raw session data.
+    GET("/eve/v1/receipts/:sessionId/live", async (request, { attachSession, params }) => {
       const bad = guard(request, params.sessionId);
       if (bad) return bad;
-      const iterator = attachSession(params.sessionId!).stream({ signal: request.signal })[Symbol.asyncIterator]();
-      const first = await iterator.next();
-      let firstPending = true;
-      const encoder = new TextEncoder();
-      const body = new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          const next = firstPending ? first : await iterator.next();
-          firstPending = false;
-          if (next.done) controller.close();
-          else controller.enqueue(encoder.encode(JSON.stringify(next.value) + "\n"));
-        },
-        async cancel() {
-          await iterator.return?.();
-        },
-      });
-      return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8", ...noStore } });
+      const cfg = extension.config;
+      if (await isSubSession((id) => attachSession(id).stream({ follow: false }), params.sessionId!)) {
+        return new Response("Open the run's root session; sub-agent sessions are shown inside it.", { status: 404 });
+      }
+      const abort = new AbortController();
+      request.signal?.addEventListener("abort", () => abort.abort(), { once: true });
+      const snapshots = liveReceipts(params.sessionId!, (id, signal) => attachSession(id).stream({ signal }), { agentName: cfg.agentName, narration: cfg.narration }, abort.signal);
+      return new Response(snapshotBody(snapshots, abort), { headers: { "content-type": "application/x-ndjson; charset=utf-8", ...noStore } });
     }),
     // The finished, self-contained receipt (zero network) and its plain-text transcript.
     GET("/eve/v1/receipts/:sessionId/receipt.html", async (request, { attachSession, params }) => {

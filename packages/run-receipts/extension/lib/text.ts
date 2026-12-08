@@ -34,12 +34,16 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
   const t = r.totals;
   out.push("", "-".repeat(48));
   out.push(`Agents        ${r.agents.map((a) => a.name).join(", ")}`);
-  out.push(`Files         ${t.files.length ? t.files.join(", ") : "none"}`);
+  const changed = t.filesChanged ?? [];
+  const readOnly = t.files.filter((f) => !changed.includes(f));
+  out.push(`Changed       ${changed.length ? changed.join(", ") : "none"}`);
+  if (readOnly.length) out.push(`Only read     ${readOnly.join(", ")}`);
   if (t.added || t.removed) out.push(`Lines         +${t.added} -${t.removed}`);
-  out.push(`Failed/warn   ${t.failed} / ${t.warnings}`);
+  out.push(`Failed steps  ${t.failed} · warnings ${t.warnings}`);
   if (t.inputTokens || t.outputTokens) out.push(`Tokens        ${t.inputTokens} in / ${t.outputTokens} out`);
   if (t.costUsd !== undefined) out.push(`Cost          $${t.costUsd.toFixed(4)}`);
   if (t.models.length) out.push(`Model         ${t.models.join(", ")}`);
   out.push(`Outcome       ${r.working ? "in progress" : r.outcome ?? "settled"}`);
-  return out.join("\n") + "\n";
+  // Tool output can carry terminal control sequences; a transcript pasted into a terminal must not run them.
+  return out.join("\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "") + "\n";
 }

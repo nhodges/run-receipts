@@ -1,9 +1,8 @@
 // Browser side of the live view. Bundled into one inline script by scripts/build.mjs.
-import { foldReceipt } from "../extension/lib/fold.ts";
+// It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
 import { renderParts } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
-import { childIds } from "../extension/lib/collect.ts";
-import type { SessionStream } from "../extension/lib/types.ts";
+import type { Receipt } from "../extension/lib/types.ts";
 
 interface LiveConfig {
   sessionId: string;
@@ -29,12 +28,11 @@ themeBtn?.addEventListener("click", () => {
   themeBtn.setAttribute("aria-pressed", String(!dark));
 });
 const jump = root.querySelector<HTMLButtonElement>(".rr-jump")!;
-const streams = new Map<string, SessionStream>();
-const following = new Set<string>();
+let latest: Receipt | undefined;
+let ended = false;
 const rendered = new Map<string, { el: HTMLLIElement; html: string; cls: string }>();
 let scheduled = false;
 let pinned = true;
-let ended = new Set<string>();
 
 body.addEventListener("scroll", () => {
   pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
@@ -61,10 +59,12 @@ function schedule() {
   });
 }
 
+// Opening or closing the totals changes the room left for rows; stay at the newest row if we were there.
+foot.addEventListener("toggle", () => { if (pinned) body.scrollTop = body.scrollHeight; }, true);
+
 function render() {
-  const receipt = foldReceipt([...streams.values()], { agentName: cfg.agentName, narration: cfg.narration });
-  // The root stream closing means the session ended; otherwise "Working" follows the open turn.
-  if (ended.has(cfg.sessionId)) receipt.working = false;
+  const receipt = latest;
+  if (!receipt) return;
   const fresh = new Set<string>();
   const parts0 = renderParts(receipt, { timeZone: cfg.timeZone, footOpen: false });
   for (const r of parts0.rows) if (!rendered.has(r.key)) fresh.add(r.key);
@@ -109,13 +109,9 @@ function render() {
   else if (fresh.size) jump.classList.add("show");
 }
 
-async function follow(sessionId: string, attempt = 0): Promise<void> {
-  if (following.has(sessionId) && attempt === 0) return;
-  following.add(sessionId);
-  const stream = streams.get(sessionId) ?? { sessionId, records: [] };
-  streams.set(sessionId, stream);
-  // A reconnect replays the session from the start; factsOf dedupes the repeated lines, so rows stay put.
-  const url = `${cfg.base}/${encodeURIComponent(sessionId)}/stream${cfg.query}`;
+async function follow(attempt = 0): Promise<void> {
+  // Each line is a whole receipt, so a reconnect just picks up the latest state.
+  const url = `${cfg.base}/${encodeURIComponent(cfg.sessionId)}/live${cfg.query}`;
   try {
     const res = await fetch(url, { headers: { accept: "application/x-ndjson" } });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -127,21 +123,21 @@ async function follow(sessionId: string, attempt = 0): Promise<void> {
       buf += value;
       const nl = buf.lastIndexOf("\n");
       if (nl < 0) continue;
-      const recs = parseNdjson(buf.slice(0, nl));
+      const lines = parseNdjson(buf.slice(0, nl)) as Array<{ receipt?: Receipt; ended?: boolean }>;
       buf = buf.slice(nl + 1);
-      for (const rec of recs) {
-        if ((rec as any)?.$eve === "stream.ended") ended.add(sessionId);
-        stream.records.push(rec);
-        for (const child of childIds(rec)) void follow(child);
+      const snap = lines.filter((l) => l?.receipt).pop();
+      if (snap) {
+        latest = snap.receipt;
+        ended ||= Boolean(snap.ended);
+        attempt = 0;
+        schedule();
       }
-      schedule();
     }
-    // A clean close without eve's end marker (lease expiry, proxy timeout) is not the end of the run.
-    if (!ended.has(sessionId)) throw new Error("stream closed early");
-    schedule();
+    // A clean close without the end of the run (lease expiry, proxy timeout) is not the end: reconnect.
+    if (!ended && latest?.working !== false) throw new Error("stream closed early");
   } catch {
-    if (attempt < 20 && !ended.has(sessionId)) setTimeout(() => void follow(sessionId, attempt + 1), Math.min(8000, 500 * 2 ** attempt));
+    if (attempt < 20 && !ended) setTimeout(() => void follow(attempt + 1), Math.min(8000, 500 * 2 ** attempt));
   }
 }
 
-void follow(cfg.sessionId);
+void follow();
