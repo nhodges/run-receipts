@@ -71,3 +71,11 @@ test("cli watch applies the root-session check on every route and fails fast for
     eve.close();
   }
 });
+
+test("probeSession treats eve's own missing-session error as missing, not unreadable", async () => {
+  class WorkflowRunNotFoundError extends Error {
+    constructor() { super('No host in this realm holds session "session_nope000".'); this.name = "WorkflowRunNotFoundError"; }
+  }
+  const open = () => ({ [Symbol.asyncIterator]() { return { next: async () => { throw new WorkflowRunNotFoundError(); } }; } }) as AsyncIterable<unknown>;
+  assert.equal(await probeSession(open as any, "session_nope000"), "missing");
+});

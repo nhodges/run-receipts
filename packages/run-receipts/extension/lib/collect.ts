@@ -42,7 +42,7 @@ export type SessionKind = "root" | "sub" | "missing" | "error";
 
 const notFound = (err: unknown) => {
   const e = err as any;
-  return e?.status === 404 || e?.statusCode === 404 || e?.code === "ENOENT" || /not[ _-]?found|no such session|unknown session/i.test(String(e?.message ?? e));
+  return e?.status === 404 || e?.statusCode === 404 || e?.code === "ENOENT" || /not[ _-]?found|no such session|unknown session|no host .* holds session/i.test(`${e?.name ?? ""} ${e?.message ?? e}`);
 };
 
 /**
