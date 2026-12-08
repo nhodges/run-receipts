@@ -36,10 +36,14 @@ const RULES: Rule[] = [
   { re: /(bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, keep: true },
   { re: /(basic\s+)[A-Za-z0-9+/]{8,}={0,2}/gi, keep: true },
   // Authorization with other schemes (Token, ApiKey, Digest, ...) or a bare opaque value.
-  { re: /(\bauthorization["']?\s*[:=]\s*["']?(?:token|apikey|api-key|digest|negotiate|hmac|sso-key)\s+)[^\s"']+/gi, keep: true },
+  { re: /(\bauthorization["']?\s*[:=]\s*["']?(?:token|apikey|api-key|negotiate|hmac|sso-key)\s+)[^\s"']+/gi, keep: true },
+  // Digest carries several comma-separated fields (username, nonce, response): take the rest of the line.
+  { re: /(\bauthorization["']?\s*[:=]\s*["']?digest\s+)[^\r\n]+/gi, keep: true },
   { re: /(\bauthorization["']?\s*[:=]\s*["']?)(?!(?:bearer|basic|token|apikey|api-key|digest|negotiate|hmac|sso-key|\[redacted)\b)[^\s"']{12,}/gi, keep: true },
   // Cookie headers carry session credentials.
   { re: /(\b(?:set-)?cookie\s*:\s*)[^\r\n"']+/gi, keep: true },
+  // The same header as a quoted JSON key: "Cookie": "a=b; c=d"
+  { re: /(["'](?:set-)?cookie["']\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gi, keep: true },
   // curl -b / --cookie "name=value; ..." and COOKIE=... assignments
   { re: /((?:^|\s)--cookie(?:\s+|=))("[^"]*"|'[^']*'|[^\s"']+)/g, keep: true },
   // -b means a cookie only for curl (tar -b is a block size), so it needs curl earlier in the same command.

@@ -84,3 +84,12 @@ test("transcripts drop terminal control characters", () => {
   ])], { final: true });
   assert.ok(!renderTranscript(r).includes("\u001b"));
 });
+
+test("Digest authorization and a quoted JSON Cookie header are redacted whole", () => {
+  const digest = `Authorization: Digest username="bob", realm="x", nonce="${fake("n0nce", "value123")}", response="${fake("resp", "onse456")}"`;
+  const out = redact(digest);
+  assert.match(out, /Authorization: Digest \[redacted\]/);
+  assert.doesNotMatch(out, /n0nce|resp0nse|response=/);
+  const json = redact(`{"Cookie": "sid=${VALUE}; theme=dark", "Accept": "*/*"}`);
+  assert.equal(json, `{"Cookie": [redacted], "Accept": "*/*"}`);
+});
