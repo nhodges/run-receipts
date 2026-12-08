@@ -47,9 +47,10 @@ test("a tool call's start and result are one entry, updated in place", () => {
 
 test("entries keep event order; replayed lines are deduplicated", () => {
   const s = stream("s_root", [...start(), call("c1", "glob", { pattern: "**/*.ts" }), settled("c1", []), call("c2", "grep", { pattern: "TODO" }), settled("c2", []), ...end]);
-  const twice = { sessionId: "s_root", records: [...s.records] };
+  const twice = { sessionId: "s_root", records: [...s.records, ...s.records] };
   const r = foldReceipt([twice]);
   assert.deepEqual(r.entries.map((e) => e.chips[0]!.label), ["**/*.ts", "TODO"]);
+  assert.equal(r.totals.events, 2);
   // Typed reader shape (meta.position) is accepted and deduped by position.
   const typed = s.records.flatMap((rec: any, line) => rec.facts.map((f: any, index: number) => ({ ...f, meta: { position: { line, index }, at: rec.at } })));
   const r2 = foldReceipt([{ sessionId: "s_root", records: [...typed, ...typed] }]);
@@ -230,6 +231,19 @@ test("test summaries: only stated counts", () => {
   assert.deepEqual(parseTestSummary("Tests:       4 failed, 8 passed, 12 total"), { failed: 4, passed: 8, total: 12 });
   assert.deepEqual(parseTestSummary("== 3 failed, 5 passed in 0.12s =="), { failed: 3, passed: 5, total: 8 });
   assert.equal(parseTestSummary("compiled ok"), undefined);
+});
+
+test("a test run is green only with a stated passed count", () => {
+  const run = (stdout: string, exitCode = 0) =>
+    foldReceipt([stream("s_root", [...start(), call("t", "bash", { command: "npx jest" }), settled("t", { exitCode, stdout }), ...end])]).entries[0]!;
+  assert.equal(run("Tests:       3 skipped, 3 total").badge, undefined);
+  assert.deepEqual(run("Tests:       3 passed, 3 total").badge, { text: "3 passed", tone: "ok" });
+});
+
+test("once the root turn settles, a sub-agent that never answered shows 'No return recorded' without final:true", () => {
+  const r = foldReceipt(forkFixture({ a: true, b: false }));
+  assert.equal(r.working, false);
+  assert.equal(r.entries.filter((e) => e.kind === "open").length, 1);
 });
 
 test("lineDiff counts changed lines", () => {

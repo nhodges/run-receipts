@@ -56,7 +56,9 @@ test("receipt markup shows fork, merge, note, failure and phases", () => {
   assert.match(html, /<span class="rr-badge fail">2 of 9 failed<\/span>/);
   assert.match(html, /<span class="rr-count" role="status" aria-live="polite">18 events<\/span>/);
   assert.match(html, /<span class="rr-sr">Edit: <\/span>/);
-  assert.match(html, /<time datetime="2026-12-08T16:25:53/);
+  assert.match(html, /<time datetime="2026-12-08T16:53:49/);
+  assert.match(html, /<h2>Ship<\/h2>/);
+  assert.match(html, /<summary>Failing tests<\/summary><pre>✖ tax-inclusive/);
   // fork/merge curves are drawn in the gutter
   assert.ok((html.match(/<path /g) ?? []).length >= 4);
   assert.match(html, /prefers-reduced-motion:reduce/);

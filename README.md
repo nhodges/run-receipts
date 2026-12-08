@@ -4,7 +4,7 @@
 
 ![Live view filling in while the agent runs: a scripted coding run with real file edits and real tests](docs/live.gif)
 
-<sub>Demo: eve's mock model plays scripted decisions; the file edits and `node --test` runs are real; the PR is a stub.</sub>
+<sub>[Watch the demo (MP4, 15 s)](docs/demo.mp4): the live view fills in, the theme flips mid-run, the failing tests open, then the totals. eve's mock model plays scripted decisions; the file edits and `node --test` runs are real; the PR is a stub.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/receipt-dark.png">
@@ -66,7 +66,7 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 - **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names a "Ship" phase), inference stops and phases change only when it calls the tool again.
 - **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind a *Failing tests* disclosure, and the transcript prints them under the row.
 - **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into. The final reply becomes a *wrapped up* row.
-- **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated by their eve position.
+- **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated: typed records by their eve position, raw wire lines by content. The live view reconnects after a dropped stream without duplicating rows.
 
 ## Made to share (review before you do)
 
@@ -82,7 +82,7 @@ receipts({
   dir: ".run-receipts",   // where end-of-turn receipts go; false to skip files
   access: "local",        // "local" | "token" | "public" for the /eve/v1/receipts routes
   token: process.env.RECEIPTS_TOKEN,
-  timeZone: "UTC",        // row times (default: the server's time zone)
+  timeZone: "UTC",        // row times (default: the server's zone for files, the viewer's in the live view)
   agentName: "Atlas",     // display name for the main agent
   narration: true,        // show narration as quoted notes
 });

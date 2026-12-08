@@ -2,12 +2,12 @@
   "version": 1,
   "title": "Activity",
   "task": "Invoice totals are off by a cent on long invoices. Fix the rounding and add a tax-inclusive mode.",
-  "sessionId": "session_01M9B7KKZ083ACE7V0TFQKXJK5",
+  "sessionId": "session_01M9B96RFFGP9K53JGAQJ54R50",
   "eveVersion": "1.10.0",
   "working": false,
   "outcome": "completed",
-  "startedAt": "2026-12-08T16:25:53.390Z",
-  "endedAt": "2026-12-08T16:25:54.188Z",
+  "startedAt": "2026-12-08T16:53:49.184Z",
+  "endedAt": "2026-12-08T16:53:49.988Z",
   "agents": [
     {
       "id": "atlas",
@@ -27,22 +27,22 @@
   ],
   "lanes": [
     {
-      "id": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59E",
       "agent": "reviewer",
       "parent": "main",
-      "forkEntry": "session_01M9B7KKZ083ACE7V0TFQKXJK5:fork:ask-reviewer",
+      "forkEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:fork:ask-reviewer",
       "returned": true,
       "task": "You are the subagent \"reviewer\". Description: Reviews money-handling code for correctness risks. The caller delegated the following task to…",
-      "mergeEntry": "session_01M9B7KKZ083ACE7V0TFQKXJK5:merge:ask-reviewer"
+      "mergeEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-reviewer"
     },
     {
-      "id": "session_01M9B7KM4P4EV72ZHG35MR9BTK",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59F",
       "agent": "docs",
       "parent": "main",
-      "forkEntry": "session_01M9B7KKZ083ACE7V0TFQKXJK5:fork:ask-reviewer",
+      "forkEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:fork:ask-reviewer",
       "returned": true,
       "task": "You are the subagent \"docs\". Description: Writes and updates project documentation. The caller delegated the following task to you. Complet…",
-      "mergeEntry": "session_01M9B7KKZ083ACE7V0TFQKXJK5:merge:ask-docs"
+      "mergeEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-docs"
     }
   ],
   "entries": [
@@ -50,7 +50,7 @@
       "lane": "main",
       "agent": "atlas",
       "phase": "Plan",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:grep-floats",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:grep-floats",
       "kind": "tool",
       "action": "ran",
       "chips": [
@@ -62,16 +62,16 @@
       ],
       "detail": "grep -rn \"toFixed\\|parseFloat\" src",
       "status": "done",
-      "at": "2026-12-08T16:25:53.445Z",
+      "at": "2026-12-08T16:53:49.245Z",
       "quote": "Totals drift by a cent on some invoices. Looking for float math first.",
       "quoteStyle": "aside",
-      "endedAt": "2026-12-08T16:25:53.474Z"
+      "endedAt": "2026-12-08T16:53:49.275Z"
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Plan",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:read-invoice",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:read-invoice",
       "kind": "read",
       "action": "read",
       "chips": [
@@ -82,14 +82,14 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.500Z",
-      "endedAt": "2026-12-08T16:25:53.505Z"
+      "at": "2026-12-08T16:53:49.303Z",
+      "endedAt": "2026-12-08T16:53:49.309Z"
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Plan",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:read-tests",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:read-tests",
       "kind": "read",
       "action": "read",
       "chips": [
@@ -100,14 +100,14 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.522Z",
-      "endedAt": "2026-12-08T16:25:53.526Z"
+      "at": "2026-12-08T16:53:49.326Z",
+      "endedAt": "2026-12-08T16:53:49.330Z"
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Build",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:fork:ask-reviewer",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:fork:ask-reviewer",
       "kind": "fork",
       "action": "split the work between",
       "chips": [
@@ -125,10 +125,10 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.544Z",
+      "at": "2026-12-08T16:53:49.349Z",
       "forks": [
-        "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
-        "session_01M9B7KM4P4EV72ZHG35MR9BTK"
+        "session_01M9B96RNMDEBT8BNJSZBTD59E",
+        "session_01M9B96RNMDEBT8BNJSZBTD59F"
       ],
       "quote": "Two independent jobs: an audit of the other money code, and docs for the new tax-inclusive mode.",
       "quoteStyle": "aside"
@@ -137,7 +137,7 @@
       "lane": "main",
       "agent": "atlas",
       "phase": "Build",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:write-money",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:write-money",
       "kind": "edit",
       "action": "created",
       "chips": [
@@ -148,18 +148,18 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.580Z",
-      "endedAt": "2026-12-08T16:25:53.628Z",
+      "at": "2026-12-08T16:53:49.388Z",
+      "endedAt": "2026-12-08T16:53:49.440Z",
       "diff": {
         "added": 3,
         "removed": 0
       }
     },
     {
-      "lane": "session_01M9B7KM4P4EV72ZHG35MR9BTK",
+      "lane": "session_01M9B96RNMDEBT8BNJSZBTD59F",
       "agent": "docs",
       "phase": "Build",
-      "id": "session_01M9B7KM4P4EV72ZHG35MR9BTK:call:dc-read",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59F:call:dc-read",
       "kind": "read",
       "action": "read",
       "chips": [
@@ -170,14 +170,14 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.591Z",
-      "endedAt": "2026-12-08T16:25:53.620Z"
+      "at": "2026-12-08T16:53:49.401Z",
+      "endedAt": "2026-12-08T16:53:49.431Z"
     },
     {
-      "lane": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
+      "lane": "session_01M9B96RNMDEBT8BNJSZBTD59E",
       "agent": "reviewer",
       "phase": "Build",
-      "id": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9:call:rv-grep",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59E:call:rv-grep",
       "kind": "tool",
       "action": "ran",
       "chips": [
@@ -189,14 +189,14 @@
       ],
       "detail": "grep -rn \"parseFloat\\|Number(\" src",
       "status": "done",
-      "at": "2026-12-08T16:25:53.602Z",
-      "endedAt": "2026-12-08T16:25:53.624Z"
+      "at": "2026-12-08T16:53:49.414Z",
+      "endedAt": "2026-12-08T16:53:49.436Z"
     },
     {
-      "lane": "session_01M9B7KM4P4EV72ZHG35MR9BTK",
+      "lane": "session_01M9B96RNMDEBT8BNJSZBTD59F",
       "agent": "docs",
       "phase": "Build",
-      "id": "session_01M9B7KM4P4EV72ZHG35MR9BTK:call:dc-edit",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59F:call:dc-edit",
       "kind": "edit",
       "action": "edited",
       "chips": [
@@ -207,18 +207,18 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.643Z",
-      "endedAt": "2026-12-08T16:25:53.674Z",
+      "at": "2026-12-08T16:53:49.456Z",
+      "endedAt": "2026-12-08T16:53:49.490Z",
       "diff": {
         "added": 7,
         "removed": 0
       }
     },
     {
-      "lane": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
+      "lane": "session_01M9B96RNMDEBT8BNJSZBTD59E",
       "agent": "reviewer",
       "phase": "Build",
-      "id": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9:call:rv-read",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59E:call:rv-read",
       "kind": "read",
       "action": "read",
       "chips": [
@@ -229,28 +229,28 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.663Z",
-      "endedAt": "2026-12-08T16:25:53.670Z"
+      "at": "2026-12-08T16:53:49.480Z",
+      "endedAt": "2026-12-08T16:53:49.486Z"
     },
     {
-      "lane": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
+      "lane": "session_01M9B96RNMDEBT8BNJSZBTD59E",
       "agent": "reviewer",
       "phase": "Build",
-      "id": "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9:call:rv-note",
+      "id": "session_01M9B96RNMDEBT8BNJSZBTD59E:call:rv-note",
       "kind": "note",
       "action": "left a note",
       "chips": [],
       "status": "done",
-      "at": "2026-12-08T16:25:53.697Z",
+      "at": "2026-12-08T16:53:49.515Z",
       "quote": "formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change.",
       "quoteStyle": "note",
-      "endedAt": "2026-12-08T16:25:53.700Z"
+      "endedAt": "2026-12-08T16:53:49.519Z"
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Build",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:edit-cents",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:edit-cents",
       "kind": "edit",
       "action": "edited",
       "chips": [
@@ -261,8 +261,8 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.720Z",
-      "endedAt": "2026-12-08T16:25:53.798Z",
+      "at": "2026-12-08T16:53:49.542Z",
+      "endedAt": "2026-12-08T16:53:49.574Z",
       "diff": {
         "added": 7,
         "removed": 3
@@ -272,7 +272,7 @@
       "lane": "main",
       "agent": "atlas",
       "phase": "Build",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:merge:ask-docs",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-docs",
       "kind": "merge",
       "action": "merged in the work from",
       "chips": [
@@ -285,16 +285,16 @@
       "quote": "README now documents cents math and the tax-inclusive mode.",
       "quoteStyle": "aside",
       "status": "done",
-      "at": "2026-12-08T16:25:53.810Z",
+      "at": "2026-12-08T16:53:49.586Z",
       "merges": [
-        "session_01M9B7KM4P4EV72ZHG35MR9BTK"
+        "session_01M9B96RNMDEBT8BNJSZBTD59F"
       ]
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Build",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:merge:ask-reviewer",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-reviewer",
       "kind": "merge",
       "action": "merged in the work from",
       "chips": [
@@ -307,16 +307,16 @@
       "quote": "One risk outside invoice.js: formatAmount uses parseFloat; display-only today.",
       "quoteStyle": "aside",
       "status": "done",
-      "at": "2026-12-08T16:25:53.813Z",
+      "at": "2026-12-08T16:53:49.589Z",
       "merges": [
-        "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9"
+        "session_01M9B96RNMDEBT8BNJSZBTD59E"
       ]
     },
     {
       "lane": "main",
       "agent": "atlas",
       "phase": "Test",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:test-1",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:test-1",
       "kind": "test",
       "action": "ran the tests",
       "chips": [
@@ -328,8 +328,8 @@
       ],
       "detail": "✖ tax-inclusive prices are not taxed twice\n✖ tax-inclusive reports the tax part",
       "status": "failed",
-      "at": "2026-12-08T16:25:53.826Z",
-      "endedAt": "2026-12-08T16:25:53.961Z",
+      "at": "2026-12-08T16:53:49.602Z",
+      "endedAt": "2026-12-08T16:53:49.738Z",
       "badge": {
         "text": "2 of 9 failed",
         "tone": "fail"
@@ -339,7 +339,7 @@
       "lane": "main",
       "agent": "atlas",
       "phase": "Test",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:edit-inclusive",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:edit-inclusive",
       "kind": "edit",
       "action": "edited",
       "chips": [
@@ -350,10 +350,10 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:53.982Z",
+      "at": "2026-12-08T16:53:49.758Z",
       "quote": "The two failures are the tax-inclusive cases. Adding that mode on top of the cents math.",
       "quoteStyle": "aside",
-      "endedAt": "2026-12-08T16:25:53.995Z",
+      "endedAt": "2026-12-08T16:53:49.771Z",
       "diff": {
         "added": 6,
         "removed": 3
@@ -363,7 +363,7 @@
       "lane": "main",
       "agent": "atlas",
       "phase": "Test",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:test-2",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:test-2",
       "kind": "test",
       "action": "ran the tests",
       "chips": [
@@ -375,8 +375,8 @@
       ],
       "detail": "node --test",
       "status": "done",
-      "at": "2026-12-08T16:25:54.014Z",
-      "endedAt": "2026-12-08T16:25:54.143Z",
+      "at": "2026-12-08T16:53:49.791Z",
+      "endedAt": "2026-12-08T16:53:49.921Z",
       "badge": {
         "text": "9 passed",
         "tone": "ok"
@@ -385,8 +385,8 @@
     {
       "lane": "main",
       "agent": "atlas",
-      "phase": "Test",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:call:open-pr",
+      "phase": "Ship",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:call:open-pr",
       "kind": "tool",
       "action": "opened",
       "chips": [
@@ -398,20 +398,20 @@
         }
       ],
       "status": "done",
-      "at": "2026-12-08T16:25:54.163Z",
-      "endedAt": "2026-12-08T16:25:54.167Z"
+      "at": "2026-12-08T16:53:49.968Z",
+      "endedAt": "2026-12-08T16:53:49.971Z"
     },
     {
       "lane": "main",
       "agent": "atlas",
-      "phase": "Test",
-      "id": "session_01M9B7KKZ083ACE7V0TFQKXJK5:reply:turn_0",
+      "phase": "Ship",
+      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:reply:turn_0",
       "kind": "done",
       "action": "wrapped up",
       "chips": [],
       "quote": "Fixed the cent drift by doing invoice math in integer cents (src/money.js) and added a tax-inclusive mode with an optional breakdown. All 9 tests pass. The reviewer flagged formatAmount's parseFloat for a follow-up.",
       "status": "done",
-      "at": "2026-12-08T16:25:54.186Z"
+      "at": "2026-12-08T16:53:49.987Z"
     }
   ],
   "totals": {
@@ -427,9 +427,9 @@
       "src/money.js",
       "test/invoice.test.js"
     ],
-    "durationMs": 798,
-    "inputTokens": 13807,
-    "outputTokens": 992,
+    "durationMs": 804,
+    "inputTokens": 15679,
+    "outputTokens": 996,
     "models": [
       "run-receipts-demo/scripted-coding-run",
       "run-receipts-demo/scripted-docs",

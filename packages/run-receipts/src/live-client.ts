@@ -90,7 +90,13 @@ function render() {
       cur.el.className = row.cls + (cur.el.classList.contains("enter") ? " enter" : "");
     }
     cur.cls = row.cls;
-    if (cur.html !== row.html) { cur.el.innerHTML = row.html; cur.html = row.html; }
+    if (cur.html !== row.html) {
+      // Keep disclosures the reader opened (e.g. "Failing tests") open across re-renders.
+      const open = [...cur.el.querySelectorAll("details")].map((d) => (d as HTMLDetailsElement).open);
+      cur.el.innerHTML = row.html;
+      cur.html = row.html;
+      cur.el.querySelectorAll("details").forEach((d, i) => { if (open[i]) (d as HTMLDetailsElement).open = true; });
+    }
     const want: Element | null = prev ? prev.nextElementSibling : list.firstElementChild;
     if (want !== cur.el) list.insertBefore(cur.el, want);
     prev = cur.el;
@@ -108,8 +114,7 @@ async function follow(sessionId: string, attempt = 0): Promise<void> {
   following.add(sessionId);
   const stream = streams.get(sessionId) ?? { sessionId, records: [] };
   streams.set(sessionId, stream);
-  // A reconnect replays the session from the start, so drop what we had instead of appending a second copy.
-  if (attempt > 0) stream.records.length = 0;
+  // A reconnect replays the session from the start; factsOf dedupes the repeated lines, so rows stay put.
   const url = `${cfg.base}/${encodeURIComponent(sessionId)}/stream${cfg.query}`;
   try {
     const res = await fetch(url, { headers: { accept: "application/x-ndjson" } });
@@ -131,10 +136,11 @@ async function follow(sessionId: string, attempt = 0): Promise<void> {
       }
       schedule();
     }
-    ended.add(sessionId);
+    // A clean close without eve's end marker (lease expiry, proxy timeout) is not the end of the run.
+    if (!ended.has(sessionId)) throw new Error("stream closed early");
     schedule();
   } catch {
-    if (attempt < 20) setTimeout(() => void follow(sessionId, attempt + 1), Math.min(8000, 500 * 2 ** attempt));
+    if (attempt < 20 && !ended.has(sessionId)) setTimeout(() => void follow(sessionId, attempt + 1), Math.min(8000, 500 * 2 ** attempt));
   }
 }
 

@@ -12,6 +12,8 @@ const TEST_COMMAND =
 export function factsOf(stream: SessionStream): Fact[] {
   const out: Fact[] = [];
   let line = 0;
+  // Raw wire lines carry no position. A replay (reconnect, re-fetch) repeats them exactly, so key them by content.
+  const rawSeen = new Set<string>();
   for (const rec of stream.records) {
     if (!rec || typeof rec !== "object") continue;
     const r = rec as any;
@@ -29,6 +31,9 @@ export function factsOf(stream: SessionStream): Fact[] {
       continue;
     }
     if (!Array.isArray(r.facts)) continue; // progress, heartbeat, transport records
+    const rawKey = JSON.stringify([r.at, r.facts]);
+    if (rawSeen.has(rawKey)) continue;
+    rawSeen.add(rawKey);
     r.facts.forEach((f: any, index: number) => {
       if (f && typeof f.type === "string") {
         out.push({ type: f.type, scope: f.scope ?? null, data: f.data ?? {}, at: String(r.at ?? ""), sessionId: stream.sessionId, line, index });
@@ -312,7 +317,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           const id = `${sid}:ask:${d.interactionId ?? d.requestId ?? ""}`;
           const e = drafts.find((x) => x.id === id) ?? [...drafts].reverse().find((x) => x.kind === "ask" && x.status === "running" && x.lane === lane);
           if (e) {
-            const o = String(d.outcome ?? d.answer ?? "answered");
+            const o = R(String(d.outcome ?? d.answer ?? "answered"));
             e.status = /denied|rejected|declined|cancel/i.test(o) ? "warning" : "done";
             e.badge = { text: cap(o.replace(/[_-]/g, " ")), tone: e.status === "warning" ? "warn" : "ok" };
             e.endedAt = f.at;
@@ -402,7 +407,8 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           break;
       }
     }
-    if (sid === rootId) working = openTurns > 0 || pending.size > 0;
+    // A settled root turn means the run is over, even if a sub-agent never answered (its lane shows "No return recorded").
+    if (sid === rootId) working = openTurns > 0 || (pending.size > 0 && outcome === undefined);
     void turnCount;
     // Narration left over at the end of a lane becomes its own note.
     if (pendingQuote && facts.length) {
@@ -673,8 +679,8 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
       } else if (exit !== 0) {
         e.status = "failed";
         e.badge = { text: `exit ${exit}`, tone: "fail" };
-      } else if (s && (s.passed || s.total)) {
-        e.badge = { text: `${s.passed ?? s.total} passed`, tone: "ok" };
+      } else if (s && s.passed) {
+        e.badge = { text: `${s.passed} passed`, tone: "ok" };
         e._testOk = true;
       }
     } else if (exit !== 0) {

@@ -36,7 +36,7 @@ export function renderLiveHtml(o: LivePageOptions): string {
 <div class="rr-body" tabindex="0" role="region" aria-label="Activity log"><p class="rr-empty">Waiting for the first event…</p><ol class="rr-list"></ol><button type="button" class="rr-jump">Jump to latest ↓</button></div>
 <div class="rr-foot-slot"></div>
 </section>
-<div class="rr-tools"><button type="button" class="rr-chip" id="rr-theme" aria-pressed="false">Toggle theme</button><a class="rr-chip rr-download" href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
+<div class="rr-tools"><button type="button" id="rr-theme" aria-pressed="false">Toggle theme</button><a class="rr-download" href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
 </div>
 <script type="application/json" id="rr-config">${scriptJson(config)}</script>
 <script>${LIVE_JS}</script>

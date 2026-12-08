@@ -62,7 +62,8 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-empty{color:var(--faint);padding:18px 0 8px;margin:0}
 .rr-jump{position:sticky;bottom:6px;margin-left:auto;display:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;font:inherit;font-size:12.5px;padding:3px 10px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .rr-jump.show{display:block}
-.rr-foot{border-top:1px dashed var(--line);margin:0;padding:14px 20px 16px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px) top/100% 1px no-repeat}
+.rr [hidden]{display:none!important}
+.rr-foot{margin:0;padding:14px 20px 16px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px) top/100% 1px no-repeat}
 .rr-sum{margin:0 0 8px!important;font-family:inherit;text-align:left!important;color:var(--ink)!important;text-transform:none!important;letter-spacing:0!important;font-size:12.5px!important;font-weight:600}
 .rr-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}.rr-details>summary::-webkit-details-marker{display:none}
 .rr-details>summary::after{content:"Run details";margin-left:auto;font-weight:450;color:var(--muted)}.rr-details[open]>summary::after{content:"Hide"}
@@ -74,8 +75,10 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-foot .rr-total{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px}
 .rr-foot p{margin:10px 0 0;text-align:center;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;font-size:11px}
 .rr-tools{max-width:720px;margin:12px auto 0;display:flex;gap:8px;justify-content:flex-end}
-.rr-tools button{font:inherit;font-size:12.5px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
-.rr-tools button:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
+.rr-tools a{text-decoration:none}
+.rr-tools button,.rr-tools a{font:inherit;line-height:18px;font-size:12.5px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+.rr-tools a:hover,.rr-tools button:hover{color:var(--ink)}
+.rr-tools button:focus-visible,.rr-tools a:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-row.enter{animation:rr-enter .38s cubic-bezier(.2,.7,.2,1) both}
 .rr-row.enter .rr-gutter .seg-new{filter:drop-shadow(0 0 3px currentColor);stroke-dasharray:200;stroke-dashoffset:200;animation:rr-draw .42s ease-out forwards}
 .rr-spark{animation:rr-spark .5s ease-out forwards}
