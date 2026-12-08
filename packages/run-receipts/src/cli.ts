@@ -161,7 +161,7 @@ async function main() {
         // Folded and redacted here; the browser gets receipts, never raw session data.
         const abort = new AbortController();
         req.on("close", () => abort.abort());
-        res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
+        res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
         for await (const snap of liveReceipts(sessionId, (sid, signal) => follow(sid, signal), { agentName }, abort.signal)) {
           if (!res.write(JSON.stringify(snap) + "\n")) await new Promise((ok) => res.once("drain", ok));
         }

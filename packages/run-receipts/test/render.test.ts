@@ -105,3 +105,10 @@ test("outcome line notes failed steps that happened earlier in a completed run",
   const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }), { timeZone: "UTC" });
   assert.match(html, /Completed · tests: 9 passed · 1 failed step along the way/);
 });
+
+test("token access: an empty ?token= does not shadow a valid Bearer header", () => {
+  const req = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers });
+  const cfg = { access: "token" as const, token: "s3cret-test-value-123" };
+  assert.equal(checkAccess(req("http://x.test/r?token=", { authorization: "Bearer s3cret-test-value-123" }), cfg), undefined);
+  assert.equal(checkAccess(req("http://x.test/r?token=wrong"), cfg)?.status, 404);
+});

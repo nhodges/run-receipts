@@ -93,3 +93,10 @@ test("Digest authorization and a quoted JSON Cookie header are redacted whole", 
   const json = redact(`{"Cookie": "sid=${VALUE}; theme=dark", "Accept": "*/*"}`);
   assert.equal(json, `{"Cookie": [redacted], "Accept": "*/*"}`);
 });
+
+test("uppercase *_KEY / *_AUTH assignments and X-Auth style headers are redacted", () => {
+  assert.equal(redact(`ENCRYPTION_KEY=${fake("00ff", "aa11bb22cc33")} node app.js`), "ENCRYPTION_KEY=[redacted] node app.js");
+  assert.equal(redact(`curl -H "X-Api-Key: ${VALUE}" x`).includes("hunter"), false);
+  assert.match(redact(`x-auth: ${VALUE}`), /x-auth: \[redacted\]/i);
+  assert.equal(redact("monkey=banana; KEYBOARD=us"), "monkey=banana; KEYBOARD=us");
+});

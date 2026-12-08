@@ -20,7 +20,7 @@ export function checkAccess(request: Request, cfg: AccessConfig): Response | und
     if (!cfg.token) return new Response("run-receipts: access is 'token' but no token is configured", { status: 500 });
     const url = new URL(request.url);
     const auth = request.headers.get("authorization") ?? "";
-    const given = url.searchParams.get("token") ?? (auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
+    const given = url.searchParams.get("token") || (auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "");
     return given && sameSecret(given, cfg.token) ? undefined : new Response("Not found", { status: 404 });
   }
   const production = process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";

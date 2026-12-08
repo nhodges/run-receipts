@@ -40,6 +40,9 @@ const RULES: Rule[] = [
   // Digest carries several comma-separated fields (username, nonce, response): take the rest of the line.
   { re: /(\bauthorization["']?\s*[:=]\s*["']?digest\s+)[^\r\n]+/gi, keep: true },
   { re: /(\bauthorization["']?\s*[:=]\s*["']?)(?!(?:bearer|basic|token|apikey|api-key|digest|negotiate|hmac|sso-key|\[redacted)\b)[^\s"']{12,}/gi, keep: true },
+  // Uppercase env-style names ending in _KEY or _AUTH (ENCRYPTION_KEY=…, STRIPE_KEY=…) and X-Auth / X-Api-Key style headers.
+  { re: /(\b[A-Z][A-Z0-9]*_(?:KEY|AUTH)\s*=\s*)("[^"]*"|'[^']*'|[^\s"',;&]+)/g, keep: true },
+  { re: /(\bx-(?:auth|api-key|api-token|access-token)[\w-]*\s*:\s*)[^\r\n"']+/gi, keep: true },
   // Cookie headers carry session credentials.
   { re: /(\b(?:set-)?cookie\s*:\s*)[^\r\n"']+/gi, keep: true },
   // The same header as a quoted JSON key: "Cookie": "a=b; c=d"
