@@ -14,6 +14,6 @@ export default defineAgent({
         calls: [{ id: "rv-note", name: "receipts__note", input: { text: "formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change." } }],
       },
       { reply: "One risk outside invoice.js: formatAmount uses parseFloat; display-only today." },
-    ]),
+    ], { paceScale: 0.35 }),
   }),
 });

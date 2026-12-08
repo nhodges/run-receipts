@@ -332,7 +332,8 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
             let fork = forkByRun.get(key);
             const agentChip: Chip = { kind: "agent", label: displayName(name), title: R(trunc(textOf(input.message ?? input), 200)) };
             if (!fork) {
-              fork = push({ id: `${sid}:fork:${callId}`, kind: "fork", action: "", chips: [], status: "done", at: f.at, forks: [], quote: takeQuote(runId) }, 1);
+              const q = takeQuote(runId);
+              fork = push({ id: `${sid}:fork:${callId}`, kind: "fork", action: "", chips: [], status: "done", at: f.at, forks: [], quote: q, quoteStyle: q ? "aside" : undefined }, 1);
               forkByRun.set(key, fork);
             }
             fork.chips.push(agentChip);
@@ -350,7 +351,8 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
             break;
           }
           const entry = describeCall(name, capb, input, R);
-          const e = push({ id: `${sid}:call:${callId}`, ...entry, status: "running", at: f.at, quote: takeQuote(runId) });
+          const q = takeQuote(runId);
+          const e = push({ id: `${sid}:call:${callId}`, ...entry, status: "running", at: f.at, quote: q, quoteStyle: q ? "aside" : undefined });
           e._phaseHint = entry._phaseHint;
           pending.set(callId, { entry: e, name, kind: String(capb.kind ?? "tool"), input, session: sid });
           if (entry.chips[0]?.kind === "file" && entry.chips[0].title) files.add(entry.chips[0].title);
@@ -377,6 +379,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
               action: outcomeOk ? "merged in the work from" : "got no result from",
               chips: [{ kind: "agent", label, agent: child ? agentIdOf.get(child) : undefined }],
               quote: outcomeOk ? trunc(R(textOf(d.output)).trim(), 240) || undefined : undefined,
+              quoteStyle: "aside",
               status: outcomeOk ? "done" : "failed",
               badge: outcomeOk ? undefined : { text: String(d.outcome ?? "failed"), tone: "fail" },
               detail: failedTxt || undefined,
@@ -568,6 +571,7 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
     e.action = "left a note";
     e.chips = [];
     e.quote = trunc(R(String(out.text ?? p.input?.text ?? "")), 360);
+    e.quoteStyle = "note";
     e.status = "done";
     return;
   }

@@ -22,6 +22,6 @@ export default defineAgent({
       { calls: [{ id: "dc-read", name: "read_file", input: { path: "README.md" } }] },
       { calls: [{ id: "dc-edit", name: "edit_file", input: { path: "README.md", edits: [{ oldText: OLD, newText: NEW }] } }] },
       { reply: "README now documents cents math and the tax-inclusive mode." },
-    ]),
+    ], { paceScale: 0.35 }),
   }),
 });

@@ -86,6 +86,8 @@ function render() {
     if (want !== cur.el) list.insertBefore(cur.el, want);
     prev = cur.el;
   }
+  const dl = document.querySelector<HTMLAnchorElement>(".rr-download");
+  if (dl) dl.textContent = receipt.working ? "Download snapshot" : "Download receipt";
   const empty = root.querySelector<HTMLElement>(".rr-empty");
   if (empty) empty.hidden = parts.rows.length > 0;
   if (wasPinned) body.scrollTop = body.scrollHeight;

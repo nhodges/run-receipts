@@ -11,7 +11,7 @@ export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ES
 
 const COL = 14; // px between lane columns
 const X0 = 7; // x of the main rail
-const DOT_Y = 18; // y of a row's dot (centre of its first text line)
+const DOT_Y = 19; // y of a row's dot (centre of its first text line)
 const BEND = 16; // vertical room a fork/merge curve takes
 const PALETTE = 6;
 
@@ -149,7 +149,7 @@ function gutterSvg(i: number, item: Item, spans: LaneSpan[], isNew: boolean): st
   const entry = isEntry ? item.entry : undefined;
   const nu = isNew ? " seg-new" : "";
   const line = (x: number, y1: number | string, y2: number | string, color: string, cls = "") =>
-    `<line class="${cls}" x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="${color}"/>`;
+    `<line class="rail ${cls}" x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="${color}"/>`;
   for (const s of spans) {
     if (s.start < 0) continue;
     const x = xOf(s.col);
@@ -176,13 +176,14 @@ function gutterSvg(i: number, item: Item, spans: LaneSpan[], isNew: boolean): st
     if (i < s.start || i > s.end) continue;
     if (i === s.start) {
       // Fork: bend out of the parent's dot, then run straight down.
-      parts.push(`<path class="${nu.trim()}" d="M${px} ${DOT_Y} C ${px} ${DOT_Y + BEND * 0.7}, ${x} ${DOT_Y + BEND * 0.3}, ${x} ${DOT_Y + BEND}" stroke="${s.color}"/>`);
-      if (s.end > i) parts.push(line(x, DOT_Y + BEND, "100%", s.color));
+      const bend = BEND - 4 + Math.min(3, s.col - s.parentCol) * 4;
+      parts.push(`<path class="rail ${nu.trim()}" d="M${px} ${DOT_Y + 3} C ${px} ${DOT_Y + 3 + bend * 0.75}, ${x} ${DOT_Y + 3 + bend * 0.25}, ${x} ${DOT_Y + 3 + bend}" stroke="${s.color}"/>`);
+      if (s.end > i) parts.push(line(x, DOT_Y + 3 + bend, "100%", s.color));
       continue;
     }
     if (i === s.end && s.merged) {
       // Merge: bend back into the parent's dot on this row.
-      parts.push(`<path class="${nu.trim()}" d="M${x} 0 C ${x} ${DOT_Y * 0.55}, ${px} ${DOT_Y * 0.45}, ${px} ${DOT_Y}" stroke="${s.color}"/>`);
+      parts.push(`<path class="rail ${nu.trim()}" d="M${x} 0 C ${x} ${(DOT_Y - 3) * 0.6}, ${px} ${(DOT_Y - 3) * 0.4}, ${px} ${DOT_Y - 3}" stroke="${s.color}"/>`);
       continue;
     }
     if (mine) {
@@ -200,8 +201,8 @@ function gutterSvg(i: number, item: Item, spans: LaneSpan[], isNew: boolean): st
     if (entry.kind === "open") {
       parts.push(`<circle cx="${x}" cy="${DOT_Y}" r="4" fill="var(--card)" stroke="${s.color}" stroke-width="1.75" stroke-dasharray="2 2"/>`);
     } else if (entry.status === "running") {
-      parts.push(`<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6" stroke="${s.color}"/><circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4.5" fill="${s.color}"/><circle cx="${x}" cy="${DOT_Y}" r="2" fill="var(--card)"/>`);
-    } else if (entry.kind === "ask" || entry.kind === "note") {
+      parts.push(`<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.5" stroke="${s.color}"/><circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="${s.color}"/><circle cx="${x}" cy="${DOT_Y}" r="1.6" fill="var(--card)"/>`);
+    } else if (entry.kind === "ask") {
       parts.push(`<circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="var(--card)" stroke="${fill}" stroke-width="2"/>`);
     } else {
       parts.push(`<circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="${fill}"/>`);
@@ -214,7 +215,7 @@ function gutterSvg(i: number, item: Item, spans: LaneSpan[], isNew: boolean): st
 let _lastEntry = -1;
 const lastEntryIndex = (_s: LaneSpan[]) => _lastEntry;
 
-export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, withSeconds: boolean): string {
+export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, withSeconds: boolean, prevTime?: string): string {
   const agent = receipt.agents.find((a) => a.id === e.agent) ?? receipt.agents[0]!;
   const color = laneColor(agent?.color ?? 0);
   const name = agent?.name ?? "Agent";
@@ -232,8 +233,9 @@ export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, withS
     if (e.badge) bits.push(` <span class="rr-badge ${esc(e.badge.tone)}">${esc(e.badge.text)}</span>`);
   }
   const title = e.detail ? ` title="${esc(e.detail)}"` : "";
-  const note = e.quote ? `<blockquote class="rr-note">${quoteHtml(e.quote)}</blockquote>` : "";
-  const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, opts, withSeconds))}</time>` : "<span></span>";
+  const note = !e.quote ? "" : e.quoteStyle === "aside" ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>` : `<blockquote class="rr-note">${quoteHtml(e.quote)}</blockquote>`;
+  const shown = formatTime(e.at, opts, withSeconds);
+  const time = e.at ? `<time datetime="${esc(e.at)}"${shown === prevTime ? ' class="same"' : ""}>${esc(shown)}</time>` : "<span></span>";
   return `<div class="rr-main"><p class="rr-line"${title}>${bits.join("")}</p>${note}</div>${time}`;
 }
 
@@ -252,6 +254,7 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}, newKeys:
   _lastEntry = items.length - 1;
   const withSeconds = receipt.totals.durationMs < 30 * 60_000;
   const gutterWidth = X0 * 2 + (cols - 1) * COL;
+  let prevTime: string | undefined;
   const rows = items.map((it, i) => {
     const key = it.type === "phase" ? `phase:${it.phase}:${i}` : it.entry.id;
     const isNew = newKeys.has(key);
@@ -260,17 +263,21 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}, newKeys:
       return { key, cls: "rr-phase", style: "", html: `<div class="rr-gutter">${svg}</div><h2>${esc(it.phase)}</h2>` };
     }
     const e = it.entry;
+    const html = entryHtml(e, receipt, opts, withSeconds, prevTime);
+    prevTime = formatTime(e.at, opts, withSeconds);
     return {
       key,
       cls: `rr-row k-${e.kind} s-${e.status}`,
       style: "",
-      html: `<div class="rr-gutter">${svg}</div>${entryHtml(e, receipt, opts, withSeconds)}`,
+      html: `<div class="rr-gutter">${svg}</div>${html}`,
     };
   });
   const count = receipt.working ? "Working" : `${receipt.totals.events} event${receipt.totals.events === 1 ? "" : "s"}`;
   const head = `<header class="rr-head"><h1>${esc(receipt.title)}</h1><span class="rr-task" title="${esc(receipt.task)}">${esc(receipt.task)}</span><span class="rr-count${receipt.working ? " is-working" : ""}" role="status" aria-live="polite">${esc(count)}</span></header>`;
   return { head, rows, gutterWidth, foot: footHtml(receipt, opts), count };
 }
+
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 export function footHtml(r: Receipt, opts: RenderOptions = {}): string {
   const t = r.totals;
@@ -283,10 +290,13 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}): string {
   if (t.failed || t.warnings) rows.push(["Failed / warnings", `${t.failed} / ${t.warnings}`]);
   if (t.inputTokens || t.outputTokens) rows.push(["Tokens in / out", `${t.inputTokens.toLocaleString("en-US")} / ${t.outputTokens.toLocaleString("en-US")}`]);
   if (t.costUsd !== undefined) rows.push(["Cost", `$${t.costUsd.toFixed(4)}`]);
-  if (t.models.length) rows.push(["Model", t.models.join(", ")]);
+  if (t.models.length) rows.push([t.models.length === 1 ? "Model" : "Models", t.models.map((m) => m.split("/").pop()).join("\n")]);
   const status = r.working ? "in progress" : r.outcome ?? "settled";
+  const lastTest = [...r.entries].reverse().find((e) => e.kind === "test" && e.badge);
+  const prs = r.entries.flatMap((e) => e.chips.filter((c) => c.kind === "pr").map((c) => c.label));
+  const summary = [cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", ...prs].filter(Boolean).join(" · ");
   const body = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  return `<footer class="rr-foot" aria-label="Run totals"><dl>${body}<dt class="rr-total">Total</dt><dd class="rr-total">${esc(`${t.events} events · ${status}`)}</dd></dl><p>${esc(r.sessionId)}${r.eveVersion ? ` · eve ${esc(r.eveVersion)}` : ""} · run receipts</p></footer>`;
+  return `<footer class="rr-foot" aria-label="Run totals"><p class="rr-sum">${esc(summary)}</p><dl>${body}<dt class="rr-total">Total</dt><dd class="rr-total">${esc(`${t.events} events · ${status}`)}</dd></dl><p>${esc(r.sessionId)}${r.eveVersion ? ` · eve ${esc(r.eveVersion)}` : ""} · run receipts</p></footer>`;
 }
 
 export function rowsHtml(parts: BodyParts): string {

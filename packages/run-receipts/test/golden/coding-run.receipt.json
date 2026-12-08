@@ -64,6 +64,7 @@
       "status": "done",
       "at": "2026-12-08T16:25:53.445Z",
       "quote": "Totals drift by a cent on some invoices. Looking for float math first.",
+      "quoteStyle": "aside",
       "endedAt": "2026-12-08T16:25:53.474Z"
     },
     {
@@ -129,7 +130,8 @@
         "session_01M9B7KM4NM5YJ9Z1DHMQ3QNA9",
         "session_01M9B7KM4P4EV72ZHG35MR9BTK"
       ],
-      "quote": "Two independent jobs: an audit of the other money code, and docs for the new tax-inclusive mode."
+      "quote": "Two independent jobs: an audit of the other money code, and docs for the new tax-inclusive mode.",
+      "quoteStyle": "aside"
     },
     {
       "lane": "main",
@@ -241,6 +243,7 @@
       "status": "done",
       "at": "2026-12-08T16:25:53.697Z",
       "quote": "formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change.",
+      "quoteStyle": "note",
       "endedAt": "2026-12-08T16:25:53.700Z"
     },
     {
@@ -280,6 +283,7 @@
         }
       ],
       "quote": "README now documents cents math and the tax-inclusive mode.",
+      "quoteStyle": "aside",
       "status": "done",
       "at": "2026-12-08T16:25:53.810Z",
       "merges": [
@@ -301,6 +305,7 @@
         }
       ],
       "quote": "One risk outside invoice.js: formatAmount uses parseFloat; display-only today.",
+      "quoteStyle": "aside",
       "status": "done",
       "at": "2026-12-08T16:25:53.813Z",
       "merges": [
@@ -347,6 +352,7 @@
       "status": "done",
       "at": "2026-12-08T16:25:53.982Z",
       "quote": "The two failures are the tax-inclusive cases. Adding that mode on top of the cents math.",
+      "quoteStyle": "aside",
       "endedAt": "2026-12-08T16:25:53.995Z",
       "diff": {
         "added": 6,

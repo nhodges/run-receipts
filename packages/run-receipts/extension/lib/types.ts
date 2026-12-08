@@ -59,6 +59,8 @@ export interface Entry {
   chips: Chip[];
   diff?: { added: number; removed: number };
   quote?: string;
+  /** "note": a quoted block (notes, questions, the final reply). "aside": a short secondary line (narration, sub-agent results). */
+  quoteStyle?: "note" | "aside";
   badge?: Badge;
   status: EntryStatus;
   at: string;
