@@ -38,7 +38,7 @@ let pinned = true;
 /** Fade the log's edges only where there is more to scroll to (never over the newest row at the bottom). */
 function edges() {
   body.toggleAttribute("data-top", body.scrollTop > 2);
-  body.toggleAttribute("data-below", body.scrollHeight - body.scrollTop - body.clientHeight > 2);
+  body.toggleAttribute("data-below", body.scrollHeight - body.scrollTop - body.clientHeight > 12);
 }
 body.addEventListener("scroll", () => {
   pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
@@ -48,7 +48,7 @@ body.addEventListener("scroll", () => {
 // Opening a "Failing tests" disclosure keeps what it reveals in view instead of under the fade.
 body.addEventListener("toggle", (e) => {
   const d = e.target as HTMLElement;
-  if (d instanceof HTMLDetailsElement && d.open) d.scrollIntoView({ block: "nearest" });
+  if (d instanceof HTMLDetailsElement && d.open) { d.style.scrollMarginBottom = "32px"; d.scrollIntoView({ block: "nearest" }); }
 }, true);
 jump.addEventListener("click", () => {
   pinned = true;

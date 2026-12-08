@@ -24,6 +24,7 @@ body.rr-page{margin:0;background:var(--bg);min-height:100vh}
 .rr-page .rr{background:var(--bg);padding:32px 16px 48px;min-height:100vh;box-sizing:border-box}
 .rr-card{border-color:var(--line);max-width:720px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px -12px rgba(0,0,0,.12);overflow:hidden}
 .rr-head{display:flex;align-items:baseline;gap:10px;padding:16px 20px 10px}
+.rr:not(.rr-live) .rr-card{overflow:clip}.rr:not(.rr-live) .rr-head{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
 .rr-head h1{font-size:15px;font-weight:650;margin:0;letter-spacing:-.01em;white-space:nowrap}
 .rr-task{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rr-count{color:var(--muted);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -62,6 +63,7 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-note{margin:4px 0 2px;padding:7px 11px;max-inline-size:64ch;background:var(--note);border-radius:8px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px}
 .rr-note .m{color:var(--mention);font-weight:550}.rr-note code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
 .rr-row.s-running .rr-line{color:var(--muted)}
+.rr-row.s-failed .rr-main{background:color-mix(in srgb,var(--fail) 7%,transparent);border-radius:8px;box-shadow:inset 3px 0 0 var(--fail);padding-inline:12px 8px;margin-inline:-12px -8px}
 .rr-row.s-running .rr-main{background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--a0) 8%,transparent) 50%,transparent 70%) no-repeat;background-size:200% 100%;animation:rr-sweep 1.8s ease-in-out infinite}
 .rr-row.k-open .rr-line{color:var(--faint);font-style:italic}
 .rr-gutter .dash{stroke-dasharray:3 3}
