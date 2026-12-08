@@ -7,7 +7,7 @@ import { renderReceiptHtml } from "../lib/html.ts";
 import { renderLiveHtml } from "../lib/live.ts";
 import { renderTranscript } from "../lib/text.ts";
 import { liveReceipts, snapshotBody } from "../lib/live-feed.ts";
-import { isSubSession } from "../lib/collect.ts";
+import { probeSession, refusal } from "../lib/collect.ts";
 
 const noStore = { "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
@@ -18,13 +18,14 @@ function guard(request: Request, sessionId: string | undefined): Response | unde
   return undefined;
 }
 
-const notRoot = () => new Response("Open the run's root session; sub-agent sessions are shown inside it.", { status: 404, headers: noStore });
+const text = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", ...noStore } });
 
 /** Every route serves root sessions only; a sub-agent session is part of its parent's receipt. */
 async function rootGuard(request: Request, sessionId: string | undefined, attachSession: (id: string) => any): Promise<Response | undefined> {
   const bad = guard(request, sessionId);
   if (bad) return bad;
-  if (await isSubSession((id) => attachSession(id).stream({ follow: false }), sessionId!)) return notRoot();
+  const no = refusal(await probeSession((id) => attachSession(id).stream({ follow: false }), sessionId!));
+  if (no) return text(no.status, no.body);
   return undefined;
 }
 

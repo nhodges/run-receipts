@@ -250,6 +250,8 @@ test("a failed or denied edit does not count as a changed file; input.file is a 
     ]),
   ]);
   assert.deepEqual(r.totals.filesChanged, ["alt.ts", "ok.ts"]);
+  // A failed or denied edit is neither "changed" nor "only read".
+  assert.deepEqual(r.totals.files, ["alt.ts", "ok.ts"]);
   assert.equal(r.entries.find((e) => e.chips[0]?.label === "alt.ts")!.diff?.added, 2);
 });
 

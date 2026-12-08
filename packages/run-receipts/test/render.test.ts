@@ -100,3 +100,8 @@ test("an unknown time zone falls back to the host zone instead of throwing", asy
   assert.ok(formatTime("2026-12-08T09:12:05Z", { timeZone: "Not/AZone" }).length > 0);
   assert.ok(formatTime("2026-12-08T09:12:05Z", { timeZone: "" }).length > 0);
 });
+
+test("outcome line notes failed steps that happened earlier in a completed run", () => {
+  const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }), { timeZone: "UTC" });
+  assert.match(html, /Completed · tests: 9 passed · 1 failed step along the way/);
+});

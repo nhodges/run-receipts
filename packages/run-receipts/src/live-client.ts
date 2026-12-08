@@ -2,6 +2,7 @@
 // It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
 import { renderParts } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
+import { connectionView, isRefusal, refusalText } from "../extension/lib/live-status.ts";
 import type { Receipt } from "../extension/lib/types.ts";
 
 interface LiveConfig {
@@ -34,10 +35,21 @@ const rendered = new Map<string, { el: HTMLLIElement; html: string; cls: string 
 let scheduled = false;
 let pinned = true;
 
+/** Fade the log's edges only where there is more to scroll to (never over the newest row at the bottom). */
+function edges() {
+  body.toggleAttribute("data-top", body.scrollTop > 2);
+  body.toggleAttribute("data-below", body.scrollHeight - body.scrollTop - body.clientHeight > 2);
+}
 body.addEventListener("scroll", () => {
   pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
   if (pinned) jump.classList.remove("show");
+  edges();
 });
+// Opening a "Failing tests" disclosure keeps what it reveals in view instead of under the fade.
+body.addEventListener("toggle", (e) => {
+  const d = e.target as HTMLElement;
+  if (d instanceof HTMLDetailsElement && d.open) d.scrollIntoView({ block: "nearest" });
+}, true);
 jump.addEventListener("click", () => {
   pinned = true;
   body.scrollTo({ top: body.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -107,14 +119,26 @@ function render() {
   if (empty) empty.hidden = parts.rows.length > 0;
   if (wasPinned) body.scrollTop = body.scrollHeight;
   else if (fresh.size) jump.classList.add("show");
+  edges();
+  const dl2 = document.querySelector<HTMLAnchorElement>(".rr-download");
+  if (dl2) dl2.hidden = false;
 }
 
-/** Show a status line where the log would be (only while no rows have arrived). */
-function status(text: string): void {
+const statusEl = root.querySelector<HTMLElement>(".rr-status")!;
+const countEl = () => root.querySelector<HTMLElement>(".rr-count");
+
+/** A visible connection message above the log, whether or not rows have arrived. Empty text hides it. */
+function status(text: string, tone: "info" | "warn" | "bad" = "info"): void {
+  statusEl.textContent = text;
+  statusEl.className = `rr-status ${tone}`;
+  statusEl.hidden = !text;
   const empty = root.querySelector<HTMLElement>(".rr-empty");
-  if (!empty) return;
-  empty.textContent = text;
-  empty.hidden = Boolean(latest && latest.entries.length);
+  if (empty) empty.hidden = Boolean(text) || Boolean(latest && latest.entries.length);
+  // A dead connection is not "Working": say what the page knows.
+  if (tone === "bad") {
+    const c = countEl();
+    if (c) { c.textContent = latest ? "Disconnected" : "Unavailable"; c.classList.remove("is-working"); }
+  }
 }
 
 class Refused extends Error {}
@@ -125,11 +149,9 @@ async function follow(attempt = 0): Promise<void> {
   try {
     const res = await fetch(url, { headers: { accept: "application/x-ndjson" } });
     // A 4xx (bad id, no access, a sub-agent session) will not change on retry: say so and stop.
-    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-      const why = (await res.text().catch(() => "")).trim().slice(0, 200);
-      throw new Refused(`Can't open this run (HTTP ${res.status})${why ? `: ${why}` : "."}`);
-    }
+    if (isRefusal(res.status)) throw new Refused(refusalText(res.status, await res.text().catch(() => "")));
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    if (!latest) { const c = countEl(); if (c) c.textContent = "Waiting for activity…"; }
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
     for (;;) {
@@ -142,6 +164,7 @@ async function follow(attempt = 0): Promise<void> {
       buf = buf.slice(nl + 1);
       const snap = lines.filter((l) => l?.receipt).pop();
       if (snap) {
+        if (!statusEl.hidden) status("");
         latest = snap.receipt;
         ended ||= Boolean(snap.ended);
         attempt = 0;
@@ -151,10 +174,10 @@ async function follow(attempt = 0): Promise<void> {
     // A clean close without the end of the run (lease expiry, proxy timeout) is not the end: reconnect.
     if (!ended && latest?.working !== false) throw new Error("stream closed early");
   } catch (err) {
-    if (err instanceof Refused) return status(err.message);
     if (ended) return;
-    if (attempt < 20) setTimeout(() => void follow(attempt + 1), Math.min(8000, 500 * 2 ** attempt));
-    else status("Lost the connection to the run. Reload the page to try again.");
+    const v = connectionView({ attempt, hasRows: Boolean(latest?.entries.length), refusal: err instanceof Refused ? err.message : undefined });
+    if (v.text) status(v.text, v.tone);
+    if (v.retryInMs !== undefined) setTimeout(() => void follow(attempt + 1), v.retryInMs);
   }
 }
 

@@ -306,7 +306,8 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}): string {
   const status = r.working ? "in progress" : r.outcome ?? "settled";
   const lastTest = [...r.entries].reverse().find((e) => e.kind === "test" && e.badge);
   const prs = r.entries.flatMap((e) => e.chips.filter((c) => c.kind === "pr").map((c) => c.label));
-  const summary = [cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", ...prs].filter(Boolean).join(" · ");
+  const failedSteps = t.failed ? `${t.failed} failed step${t.failed === 1 ? "" : "s"} along the way` : "";
+  const summary = [cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", failedSteps, ...prs].filter(Boolean).join(" · ");
   const body = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   const open = opts.footOpen === false ? "" : " open";
   return `<footer class="rr-foot" aria-label="Run totals"><details class="rr-details"${open}><summary class="rr-sum">${esc(summary)}</summary><dl>${body}<dt class="rr-total">Total</dt><dd class="rr-total">${esc(`${t.events} events · ${status}`)}</dd></dl><p>${esc(r.sessionId)}${r.eveVersion ? ` · eve ${esc(r.eveVersion)}` : ""} · run receipts</p></details></footer>`;

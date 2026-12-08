@@ -361,9 +361,9 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           const e = push({ id: `${sid}:call:${callId}`, ...entry, status: "running", at: f.at, quote: q, quoteStyle: q ? "aside" : undefined });
           e._phaseHint = entry._phaseHint;
           pending.set(callId, { entry: e, name, kind: String(capb.kind ?? "tool"), input, session: sid });
-          if (entry.chips[0]?.kind === "file" && entry.chips[0].title) {
-            files.add(entry.chips[0].title);
-          }
+          // A read counts as soon as it is requested. An edit counts only once it went through (below), so a
+          // failed or denied edit shows up in neither "changed" nor "only read".
+          if (entry.kind !== "edit" && entry.chips[0]?.kind === "file" && entry.chips[0].title) files.add(entry.chips[0].title);
           break;
         }
         case "call.started": {
@@ -405,7 +405,10 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           }
           settleCall(p, d, f.at, known, R);
           // Only an edit that went through counts as a changed file.
-          if (p.entry.kind === "edit" && p.entry.status === "done" && p.entry.chips[0]?.kind === "file" && p.entry.chips[0].title) changed.add(p.entry.chips[0].title);
+          if (p.entry.kind === "edit" && p.entry.status === "done" && p.entry.chips[0]?.kind === "file" && p.entry.chips[0].title) {
+            changed.add(p.entry.chips[0].title);
+            files.add(p.entry.chips[0].title);
+          }
           break;
         }
         default:

@@ -38,16 +38,41 @@ export function childIds(rec: unknown): string[] {
   return facts.filter((f) => f?.type === "child.opened" && typeof f.data?.sessionId === "string" && SESSION_ID.test(f.data.sessionId)).map((f) => f.data.sessionId);
 }
 
-/** True when the session was opened by another session (a sub-agent). Reads only up to its session.started fact. */
-export async function isSubSession(open: OpenStream, sessionId: string): Promise<boolean> {
+export type SessionKind = "root" | "sub" | "missing" | "error";
+
+const notFound = (err: unknown) => {
+  const e = err as any;
+  return e?.status === 404 || e?.statusCode === 404 || e?.code === "ENOENT" || /not[ _-]?found|no such session|unknown session/i.test(String(e?.message ?? e));
+};
+
+/**
+ * What a session id is: a root run, a sub-agent session (opened by another session), missing (eve has no such
+ * session) or unreadable right now. Reads only up to the session.started fact.
+ */
+export async function probeSession(open: OpenStream, sessionId: string): Promise<SessionKind> {
+  let records = 0;
   try {
     for await (const rec of open(sessionId)) {
+      records++;
       const r = rec as any;
       const facts: any[] = Array.isArray(r?.facts) ? r.facts : r?.type ? [r] : [];
-      for (const f of facts) if (f?.type === "session.started") return Boolean(f.data?.parent?.sessionId);
+      for (const f of facts) if (f?.type === "session.started") return f.data?.parent?.sessionId ? "sub" : "root";
     }
-  } catch {
-    // unreadable: let the live feed report it
+  } catch (err) {
+    return notFound(err) ? "missing" : "error";
   }
-  return false;
+  return records === 0 ? "missing" : "root";
+}
+
+/** True when the session was opened by another session (a sub-agent). */
+export async function isSubSession(open: OpenStream, sessionId: string): Promise<boolean> {
+  return (await probeSession(open, sessionId)) === "sub";
+}
+
+/** The refusal (HTTP status and message) a route sends for a session that can't be shown as a root run; undefined when it can. */
+export function refusal(kind: SessionKind): { status: number; body: string } | undefined {
+  if (kind === "sub") return { status: 404, body: "Open the run's root session; sub-agent sessions are shown inside it." };
+  if (kind === "missing") return { status: 404, body: "Session not found. Check the session id in the live view URL." };
+  if (kind === "error") return { status: 502, body: "Could not read this session from eve right now. Try again." };
+  return undefined;
 }

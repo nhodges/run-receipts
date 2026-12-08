@@ -32,11 +32,12 @@ export function renderLiveHtml(o: LivePageOptions): string {
 <body class="rr-page">
 <div class="rr rr-fade rr-live" style="--rr-max:min(${maxH}px,64vh)">
 <section class="rr-card" aria-label="Agent activity">
-<div class="rr-head-slot"><header class="rr-head"><h1>Activity</h1><span class="rr-task"></span><span class="rr-count is-working" role="status" aria-live="polite">Working</span></header></div>
+<div class="rr-head-slot"><header class="rr-head"><h1>Activity</h1><span class="rr-task"></span><span class="rr-count" role="status" aria-live="polite">Connecting…</span></header></div>
+<div class="rr-status" role="alert" hidden></div>
 <div class="rr-body" tabindex="0" role="region" aria-label="Activity log"><p class="rr-empty">Waiting for the first event…</p><ol class="rr-list"></ol><button type="button" class="rr-jump">Jump to latest ↓</button></div>
 <div class="rr-foot-slot"></div>
 </section>
-<div class="rr-tools"><button type="button" id="rr-theme" aria-pressed="false">Toggle theme</button><a class="rr-download" href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
+<div class="rr-tools"><button type="button" id="rr-theme" aria-pressed="false">Toggle theme</button><a class="rr-download" hidden href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
 </div>
 <script type="application/json" id="rr-config">${scriptJson(config)}</script>
 <script>${LIVE_JS}</script>

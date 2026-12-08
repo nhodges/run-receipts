@@ -25,6 +25,13 @@ test("credentials in URLs, auth headers, JSON and env assignments are redacted",
     [`git clone https://${VALUE}xyz@github.com/acme/shop`, "https://[redacted]@github.com/acme/shop"],
     [`curl -H 'Cookie: sid=${VALUE}' https://x.test`, "Cookie: [redacted]"],
     [`curl -u bob:${VALUE} https://x.test`, "-u [redacted] https://x.test"],
+    [`curl -H 'Authorization: Token ${VALUE}' https://x.test`, "Authorization: Token [redacted]"],
+    [`curl -H "Authorization: ApiKey ${VALUE}" x`, "Authorization: ApiKey [redacted]"],
+    [`curl -H 'Authorization: ${VALUE}0000' x`, "Authorization: [redacted]"],
+    [`curl -b 'sid=${VALUE}; theme=dark' https://x.test`, "-b [redacted] https://x.test"],
+    [`curl --cookie "sid=${VALUE}" https://x.test`, "--cookie [redacted] https://x.test"],
+    [`curl --cookie=sid=${VALUE} https://x.test`, "--cookie=[redacted]"],
+    [`COOKIE=${VALUE} ./run`, "COOKIE=[redacted] ./run"],
     [`curl --user=bob:${VALUE} https://x.test`, "--user=[redacted]"],
     [fake("-----BEGIN RSA PRIVATE", " KEY-----\nMIIabc"), "[redacted]"],
   ];
@@ -36,7 +43,7 @@ test("credentials in URLs, auth headers, JSON and env assignments are redacted",
 });
 
 test("ordinary text is left alone", () => {
-  const text = "max_tokens=500 · tokens: 15680 · author: Dana · keyboard: us · 9 passed · sort -u names.txt · ssh://git@github.com/acme/shop";
+  const text = "max_tokens=500 · tokens: 15680 · author: Dana · keyboard: us · 9 passed · sort -u names.txt · tar -b 20 -f a.tar · Authorization: Bearer [redacted] · cookie banner shown · ssh://git@github.com/acme/shop";
   assert.equal(redact(text), text);
 });
 

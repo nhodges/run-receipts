@@ -8,7 +8,7 @@ import { renderReceiptHtml } from "../extension/lib/html.ts";
 import { renderTranscript } from "../extension/lib/text.ts";
 import { renderLiveHtml } from "../extension/lib/live.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
-import { collectSessions, isSubSession } from "../extension/lib/collect.ts";
+import { collectSessions, probeSession, refusal } from "../extension/lib/collect.ts";
 import { containedPath, isSessionId, writeContained } from "../extension/lib/ids.ts";
 import { liveReceipts } from "../extension/lib/live-feed.ts";
 import type { SessionStream } from "../extension/lib/types.ts";
@@ -60,7 +60,7 @@ function headersOf(list: string[] = []): Record<string, string> {
 
 async function* httpStream(url: string, headers: Record<string, string>, signal?: AbortSignal): AsyncIterable<unknown> {
   const res = await fetch(url, { headers: { accept: "application/x-ndjson", ...headers }, signal });
-  if (!res.ok || !res.body) throw new Error(`GET ${url} → HTTP ${res.status}`);
+  if (!res.ok || !res.body) throw Object.assign(new Error(`GET ${url} → HTTP ${res.status}`), { status: res.status });
   let buf = "";
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
     buf += chunk;
@@ -143,18 +143,20 @@ async function main() {
         return void res.end("Not found");
       }
       try {
+        // Same rule on every route: only a run's root session is shown, and a bad id fails fast with a message.
+        const no = refusal(await probeSession((sid) => follow(sid), sessionId));
+        if (no) {
+          res.writeHead(no.status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+          return void res.end(no.body);
+        }
         if (!m[2]) {
-          res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
           return void res.end(renderLiveHtml({ sessionId, timeZone: tz, agentName }));
         }
         if (m[2] === "/receipt.html") {
           const streams = await collectSessions(sessionId, (sid) => follow(sid));
-          res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-          return void res.end(renderReceiptHtml(foldReceipt(streams, { final: true, agentName }), { timeZone: tz }));
-        }
-        if (await isSubSession((sid) => follow(sid), sessionId)) {
-          res.writeHead(404);
-          return void res.end("Open the run's root session; sub-agent sessions are shown inside it.");
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
+          return void res.end(renderReceiptHtml(foldReceipt(streams, { agentName }), { timeZone: tz }));
         }
         // Folded and redacted here; the browser gets receipts, never raw session data.
         const abort = new AbortController();
@@ -165,7 +167,7 @@ async function main() {
         }
         res.end();
       } catch (err) {
-        if (!res.headersSent) res.writeHead(502);
+        if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
         res.end(String((err as Error).message ?? err));
       }
     });
