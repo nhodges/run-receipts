@@ -4,6 +4,8 @@ export interface RenderOptions {
   /** IANA time zone for row times. Defaults to the renderer's zone. */
   timeZone?: string;
   locale?: string;
+  /** Show the totals expanded (static receipt) or collapsed to the one-line summary (live view). Default true. */
+  footOpen?: boolean;
 }
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -232,11 +234,13 @@ export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, withS
     }
     if (e.badge) bits.push(` <span class="rr-badge ${esc(e.badge.tone)}">${esc(e.badge.text)}</span>`);
   }
-  const title = e.detail ? ` title="${esc(e.detail)}"` : "";
+  const showDetail = e.detail && (e.status === "failed" || e.status === "warning");
+  const title = e.detail && !showDetail ? ` title="${esc(e.detail)}"` : "";
+  const more = showDetail ? `<details class="rr-more"><summary>${e.kind === "test" ? "Failing tests" : "Error"}</summary><pre>${esc(e.detail!)}</pre></details>` : "";
   const note = !e.quote ? "" : e.quoteStyle === "aside" ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>` : `<blockquote class="rr-note">${quoteHtml(e.quote)}</blockquote>`;
   const shown = formatTime(e.at, opts, withSeconds);
   const time = e.at ? `<time datetime="${esc(e.at)}"${shown === prevTime ? ' class="same"' : ""}>${esc(shown)}</time>` : "<span></span>";
-  return `<div class="rr-main"><p class="rr-line"${title}>${bits.join("")}</p>${note}</div>${time}`;
+  return `<div class="rr-main"><p class="rr-line"${title}>${bits.join("")}</p>${note}${more}</div>${time}`;
 }
 
 export interface BodyParts {
@@ -296,7 +300,8 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}): string {
   const prs = r.entries.flatMap((e) => e.chips.filter((c) => c.kind === "pr").map((c) => c.label));
   const summary = [cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", ...prs].filter(Boolean).join(" · ");
   const body = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  return `<footer class="rr-foot" aria-label="Run totals"><p class="rr-sum">${esc(summary)}</p><dl>${body}<dt class="rr-total">Total</dt><dd class="rr-total">${esc(`${t.events} events · ${status}`)}</dd></dl><p>${esc(r.sessionId)}${r.eveVersion ? ` · eve ${esc(r.eveVersion)}` : ""} · run receipts</p></footer>`;
+  const open = opts.footOpen === false ? "" : " open";
+  return `<footer class="rr-foot" aria-label="Run totals"><details class="rr-details"${open}><summary class="rr-sum">${esc(summary)}</summary><dl>${body}<dt class="rr-total">Total</dt><dd class="rr-total">${esc(`${t.events} events · ${status}`)}</dd></dl><p>${esc(r.sessionId)}${r.eveVersion ? ` · eve ${esc(r.eveVersion)}` : ""} · run receipts</p></details></footer>`;
 }
 
 export function rowsHtml(parts: BodyParts): string {

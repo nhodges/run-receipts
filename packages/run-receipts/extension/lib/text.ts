@@ -29,6 +29,7 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
     const text = e.kind === "open" ? "No return recorded" : [e.action, chips].filter(Boolean).join(" ");
     out.push(`${time} ${mark} ${rail} ${agentName(e.agent).padEnd(width)} ${text}${diff}${badge}`);
     if (e.quote) for (const q of e.quote.split("\n")) out.push(`${" ".repeat(time.length + 3)}${"│ ".padEnd(rail.length)} ${" ".repeat(width)}   “${q}”`.replace(/“(.*)”$/, (_m, t) => `“${t}”`));
+    if (e.detail && (e.status === "failed" || e.status === "warning")) for (const q of e.detail.split("\n")) out.push(`${" ".repeat(time.length + 3)}${"│ ".padEnd(rail.length)} ${" ".repeat(width)}   ${q}`);
   }
   const t = r.totals;
   out.push("", "-".repeat(48));

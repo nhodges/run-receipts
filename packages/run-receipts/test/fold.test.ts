@@ -56,7 +56,7 @@ test("entries keep event order; replayed lines are deduplicated", () => {
   assert.deepEqual(r2.entries.map((e) => e.id), r.entries.map((e) => e.id));
 });
 
-function forkFixture(returned: { a: boolean; b: boolean }) {
+function forkFixture(returned: { a: boolean; b: boolean }, bOutcome = "completed") {
   const root = stream("s_root", [
     ...start(),
     call("ca", "checkout", { message: "Set up plans" }, "agent", "run_1"),
@@ -66,7 +66,7 @@ function forkFixture(returned: { a: boolean; b: boolean }) {
     call("c3", "write_file", { path: "src/Table.tsx", content: "a\nb\nc\n" }, "tool", "run_2"),
     settled("c3", { existed: false }),
     ...(returned.a ? [settled("ca", "plans ready")] : []),
-    ...(returned.b ? [settled("cb", "copy drafted")] : []),
+    ...(returned.b ? [settled("cb", bOutcome === "completed" ? "copy drafted" : undefined, bOutcome)] : []),
     ...end,
   ]);
   const a = stream("s_a", [["session.started", { parent: { sessionId: "s_root", callId: "ca" }, runtime: { agentName: "checkout" } }], call("a1", "edit_file", { path: "checkout.ts", edits: [{ oldText: "x\n", newText: "y\nz\n" }] }), settled("a1", { replacements: 1 })], Date.parse("2026-12-08T09:12:05Z"));
@@ -236,6 +236,8 @@ test("lineDiff counts changed lines", () => {
   assert.deepEqual(lineDiff("a\nb\nc\n", "a\nB\nc\nd\n"), { added: 2, removed: 1 });
   assert.deepEqual(lineDiff("", "x\n"), { added: 1, removed: 0 });
   assert.deepEqual(lineDiff("same\n", "same\n"), { added: 0, removed: 0 });
+  const many = (p: string) => Array.from({ length: 2500 }, (_, i) => `${p}${i}`).join("\n");
+  assert.equal(lineDiff(many("a"), many("b")), undefined);
 });
 
 test("secrets in commands and quotes are redacted", () => {
@@ -249,4 +251,74 @@ test("secrets in commands and quotes are redacted", () => {
   assert.ok(!shown.includes(bearer));
   assert.ok(!shown.includes(fake));
   assert.ok(redact("password=hunter2").includes("[redacted]"));
+});
+
+test("a cancelled sub-agent is a warning, a failed one is red; both close their lane", () => {
+  const cancelled = foldReceipt(forkFixture({ a: true, b: true }, "cancelled"), { final: true });
+  const m = cancelled.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Copy")!;
+  assert.equal(m.action, "got no result from");
+  assert.equal(m.status, "warning");
+  assert.equal(m.badge?.tone, "warn");
+  assert.equal(cancelled.lanes.find((l) => l.id === "s_b")!.returned, true);
+  const failed = foldReceipt(forkFixture({ a: true, b: true }, "failed"), { final: true });
+  assert.equal(failed.entries.find((e) => e.kind === "merge" && e.chips[0]?.label === "Copy")!.status, "failed");
+});
+
+test("a phase the agent names sticks until it names another", () => {
+  const r = foldReceipt([
+    stream("s_root", [
+      ...start(),
+      call("p", "receipts__phase", { phase: "Review" }), settled("p", { runReceipts: "phase", phase: "Review" }),
+      call("r", "read_file", { path: "a" }), settled("r", {}),
+      call("w", "write_file", { path: "a", content: "x" }), settled("w", { existed: false }),
+      call("t", "bash", { command: "npm test" }), settled("t", { exitCode: 0, stdout: "# pass 3" }),
+      call("p2", "receipts__phase", { phase: "Ship" }), settled("p2", { runReceipts: "phase", phase: "Ship" }),
+      call("r2", "read_file", { path: "b" }), settled("r2", {}),
+      ...end,
+    ]),
+  ]);
+  assert.deepEqual(r.entries.map((e) => `${e.phase}:${e.kind}`), ["Review:read", "Review:edit", "Review:test", "Ship:read"]);
+});
+
+test("a shell command forgets file pre-images, and oversized diffs show no count", () => {
+  const big = Array.from({ length: 2500 }, (_, i) => `line ${i}`).join("\n") + "\n";
+  const bigAfter = Array.from({ length: 2500 }, (_, i) => `changed ${i}`).join("\n") + "\n";
+  const numbered = (t: string) => t.split("\n").slice(0, -1).map((l, i) => `${i + 1}: ${l}`).join("\n");
+  const r = foldReceipt([
+    stream("s_root", [
+      ...start(),
+      call("r", "read_file", { path: "a.ts" }), settled("r", { content: "1: one\n2: two", truncated: false }),
+      call("sh", "bash", { command: "sed -i s/one/uno/ a.ts" }), settled("sh", { exitCode: 0 }),
+      call("w", "write_file", { path: "a.ts", content: "uno\ntwo\nthree\n" }), settled("w", { existed: true }),
+      call("e", "edit_file", { path: "big.ts", edits: [{ oldText: big, newText: bigAfter }] }), settled("e", { replacements: 1 }),
+      ...end,
+    ]),
+  ]);
+  const edits = r.entries.filter((e) => e.kind === "edit");
+  assert.equal(edits[0]!.diff, undefined, "pre-image may be stale after a shell command");
+  assert.equal(edits[1]!.diff, undefined, "too large to diff exactly");
+  void numbered;
+});
+
+test("failing test names are kept (redacted) for the row's details", () => {
+  const out = "▶ totals\n  ✔ adds lines (1ms)\n  ✖ rounds to cents (2.1ms)\nnot ok 3 - inclusive tax\n# fail 2\n# pass 1\n# tests 3";
+  const r = foldReceipt([stream("s_root", [...start(), call("t", "bash", { command: "node --test" }), settled("t", { exitCode: 1, stdout: out }), ...end])]);
+  const t = r.entries[0]!;
+  assert.equal(t.status, "failed");
+  assert.equal(t.badge?.text, "2 of 3 failed");
+  assert.equal(t.detail, "✖ rounds to cents\nnot ok 3 - inclusive tax");
+});
+
+test("file names and phase labels are redacted too", () => {
+  const fake = ["ghp", "abcdefghijklmnopqrstuvwxyz0123456789"].join("_");
+  const r = foldReceipt([
+    stream("s_root", [
+      ...start(),
+      call("p", "receipts__phase", { phase: `Deploy ${fake}` }), settled("p", { runReceipts: "phase", phase: `Deploy ${fake}` }),
+      call("r", "read_file", { path: `keys/${fake}.txt` }), settled("r", {}),
+      ...end,
+    ]),
+  ]);
+  const shown = JSON.stringify(r);
+  assert.ok(!shown.includes(fake), shown);
 });

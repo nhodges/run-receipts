@@ -20,6 +20,14 @@ const body = root.querySelector<HTMLElement>(".rr-body")!;
 const list = root.querySelector<HTMLOListElement>(".rr-list")!;
 const head = root.querySelector<HTMLElement>(".rr-head-slot")!;
 const foot = root.querySelector<HTMLElement>(".rr-foot-slot")!;
+let lastFoot = "";
+const themeBtn = document.getElementById("rr-theme");
+themeBtn?.addEventListener("click", () => {
+  const cur = root.getAttribute("data-theme");
+  const dark = cur === "dark" || (cur !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  root.setAttribute("data-theme", dark ? "light" : "dark");
+  themeBtn.setAttribute("aria-pressed", String(!dark));
+});
 const jump = root.querySelector<HTMLButtonElement>(".rr-jump")!;
 const streams = new Map<string, SessionStream>();
 const following = new Set<string>();
@@ -58,13 +66,14 @@ function render() {
   // The root stream closing means the session ended; otherwise "Working" follows the open turn.
   if (ended.has(cfg.sessionId)) receipt.working = false;
   const fresh = new Set<string>();
-  const parts0 = renderParts(receipt, { timeZone: cfg.timeZone });
+  const parts0 = renderParts(receipt, { timeZone: cfg.timeZone, footOpen: false });
   for (const r of parts0.rows) if (!rendered.has(r.key)) fresh.add(r.key);
-  const parts = fresh.size ? renderParts(receipt, { timeZone: cfg.timeZone }, fresh) : parts0;
+  const parts = fresh.size ? renderParts(receipt, { timeZone: cfg.timeZone, footOpen: false }, fresh) : parts0;
   const wasPinned = pinned;
   root.style.setProperty("--rr-gutter", `${parts.gutterWidth}px`);
   if (head.innerHTML !== parts.head) head.innerHTML = parts.head;
-  if (foot.innerHTML !== parts.foot) foot.innerHTML = receipt.working ? "" : parts.foot;
+  const nextFoot = receipt.working ? "" : parts.foot;
+  if (lastFoot !== nextFoot) foot.innerHTML = lastFoot = nextFoot;
   const keep = new Set(parts.rows.map((r) => r.key));
   for (const [k, v] of rendered) if (!keep.has(k)) { v.el.remove(); rendered.delete(k); }
   let prev: Element | null = null;
@@ -99,7 +108,8 @@ async function follow(sessionId: string, attempt = 0): Promise<void> {
   following.add(sessionId);
   const stream = streams.get(sessionId) ?? { sessionId, records: [] };
   streams.set(sessionId, stream);
-  // Reconnect from where we were: eve positions make re-reads idempotent, and factsOf dedupes.
+  // A reconnect replays the session from the start, so drop what we had instead of appending a second copy.
+  if (attempt > 0) stream.records.length = 0;
   const url = `${cfg.base}/${encodeURIComponent(sessionId)}/stream${cfg.query}`;
   try {
     const res = await fetch(url, { headers: { accept: "application/x-ndjson" } });

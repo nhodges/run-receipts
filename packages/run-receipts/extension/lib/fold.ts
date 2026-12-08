@@ -380,8 +380,8 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
               chips: [{ kind: "agent", label, agent: child ? agentIdOf.get(child) : undefined }],
               quote: outcomeOk ? trunc(R(textOf(d.output)).trim(), 240) || undefined : undefined,
               quoteStyle: "aside",
-              status: outcomeOk ? "done" : "failed",
-              badge: outcomeOk ? undefined : { text: String(d.outcome ?? "failed"), tone: "fail" },
+              status: outcomeOk ? "done" : d.outcome === "failed" || d.outcome === "error" ? "failed" : "warning",
+              badge: outcomeOk ? undefined : { text: String(d.outcome ?? "failed"), tone: d.outcome === "failed" || d.outcome === "error" ? "fail" : "warn" },
               detail: failedTxt || undefined,
               at: f.at,
               merges: child ? [child] : [],
@@ -452,10 +452,12 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
 
   // ---- phases: monotone Plan -> Build -> Test unless an explicit phase tool says otherwise ----
   let phase = "Plan";
+  let explicit = false; // once the agent names a phase, it owns phase changes from then on
   for (const d of drafts) {
     if (d._explicitPhase) {
       phase = d._explicitPhase;
-    } else {
+      explicit = true;
+    } else if (!explicit) {
       const hint = d._phaseHint ?? (d.kind === "fork" || d.kind === "merge" || d.kind === "edit" ? "Build" : d.kind === "test" ? "Test" : undefined);
       if (hint && (PHASE_RANK[hint] ?? -1) > (PHASE_RANK[phase] ?? -1)) phase = hint;
     }
@@ -468,6 +470,13 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     .map(({ _t, _rank, _session, _seq, _phaseHint, _explicitPhase, _testOk, ...e }) => e);
 
   for (const e of entries) {
+    e.phase = e.phase ? R(e.phase) : e.phase;
+    for (const c of e.chips) {
+      c.label = R(c.label);
+      if (c.title) c.title = R(c.title);
+    }
+  }
+  for (const e of entries) {
     if (e.kind === "open") continue;
     totals.events++;
     if (e.status === "failed") totals.failed++;
@@ -477,7 +486,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
       totals.removed += e.diff.removed;
     }
   }
-  totals.files = [...files].sort();
+  totals.files = [...new Set([...files].map(R))].sort();
   totals.models = [...models].sort();
   totals.subagents = lanes.size;
   totals.durationMs = startedAt && endedAt ? Math.max(0, ms(endedAt) - ms(startedAt)) : 0;
@@ -628,13 +637,17 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
     if (edits.length && reps === edits.length) {
       let added = 0;
       let removed = 0;
+      let exact = true;
       for (const ed of edits) {
         const nl = (t: string) => (t.endsWith("\n") || t === "" ? t : t + "\n");
         const one = lineDiff(nl(ed.oldText), nl(ed.newText));
-        added += one.added;
-        removed += one.removed;
+        if (!one) exact = false;
+        else {
+          added += one.added;
+          removed += one.removed;
+        }
       }
-      e.diff = { added, removed };
+      if (exact) e.diff = { added, removed };
       let before = known.get(key);
       if (before !== undefined) {
         for (const ed of edits) before = before.replace(ed.oldText, ed.newText);
@@ -644,6 +657,8 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
       known.delete(key);
     }
   } else if (short === "bash") {
+    // A shell command may have written any file: forget pre-images so later rewrites don't get a guessed diff.
+    known.clear();
     const exit = Number(out.exitCode ?? 0);
     const text = `${out.stdout ?? ""}\n${out.stderr ?? ""}`;
     const pr = PR_URL.exec(text);
@@ -653,6 +668,8 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
       if (s && s.failed && s.failed > 0) {
         e.status = "failed";
         e.badge = { text: s.total ? `${s.failed} of ${s.total} failed` : `${s.failed} failed`, tone: "fail" };
+        const failing = text.split("\n").filter((l) => /^\s*(not ok\b|✖ (?!failing tests)|FAIL\b|✗ )/.test(l)).map((l) => l.trim().replace(/\s*\(\d+(\.\d+)?ms\)$/, ""));
+        if (failing.length) e.detail = R(trunc([...new Set(failing)].slice(0, 8).join("\n"), 600));
       } else if (exit !== 0) {
         e.status = "failed";
         e.badge = { text: `exit ${exit}`, tone: "fail" };

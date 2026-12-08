@@ -17,9 +17,9 @@ var root=document.querySelector('.rr'),body=root.querySelector('.rr-body'),list=
 var tools=document.querySelector('.rr-tools');tools.hidden=false;
 var theme=document.getElementById('rr-theme');
 theme.addEventListener('click',function(){var dark=root.getAttribute('data-theme')==='dark'||(root.getAttribute('data-theme')!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);root.setAttribute('data-theme',dark?'light':'dark');theme.setAttribute('aria-pressed',String(!dark));});
-var replay=document.getElementById('rr-replay'),timer=null;
+var replay=document.getElementById('rr-replay'),timer=null,countEl=root.querySelector('.rr-count'),final=countEl.textContent;
 replay.addEventListener('click',function(){
-  var rows=[].slice.call(list.children),count=root.querySelector('.rr-count'),final=count.textContent;
+  var rows=[].slice.call(list.children),count=countEl;
   var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   clearTimeout(timer);rows.forEach(function(r){r.hidden=true;r.classList.remove('enter');});
   var i=0,n=0;count.textContent='Working';count.classList.add('is-working');

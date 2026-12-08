@@ -65,6 +65,7 @@ export default defineAgent({
         calls: [{ id: "edit-inclusive", name: "edit_file", input: { path: "src/invoice.js", edits: [{ oldText: CENTS_TOTAL_FN, newText: INCLUSIVE_TOTAL_FN }] } }],
       },
       { calls: [{ id: "test-2", name: "bash", input: { command: "node --test" } }] },
+      { calls: [{ id: "phase-ship", name: "receipts__phase", input: { phase: "Ship" } }] },
       { calls: [{ id: "open-pr", name: "open_pr", input: { title: "Fix cent drift in invoice totals; add tax-inclusive mode" } }] },
       { reply: "Fixed the cent drift by doing invoice math in integer cents (src/money.js) and added a tax-inclusive mode with an optional breakdown. All 9 tests pass. The reviewer flagged formatAmount's parseFloat for a follow-up." },
     ]),

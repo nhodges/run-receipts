@@ -326,7 +326,7 @@
           "title": "node --test"
         }
       ],
-      "detail": "node --test",
+      "detail": "✖ tax-inclusive prices are not taxed twice\n✖ tax-inclusive reports the tax part",
       "status": "failed",
       "at": "2026-12-08T16:25:53.826Z",
       "endedAt": "2026-12-08T16:25:53.961Z",

@@ -25,6 +25,8 @@ BUILD
 
 TEST
  4:25:53 PM ✗ │  Atlas    ran the tests `node --test` (2 of 9 failed)
+              │             ✖ tax-inclusive prices are not taxed twice
+              │             ✖ tax-inclusive reports the tax part
  4:25:53 PM · │  Atlas    edited [invoice.js] +6 -3
               │             “The two failures are the tax-inclusive cases. Adding that mode on top of the cents math.”
  4:25:54 PM · │  Atlas    ran the tests `node --test` (9 passed)

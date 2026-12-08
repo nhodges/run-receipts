@@ -2,6 +2,10 @@
 
 **See what your eve agent actually did.** Run Receipts is an [eve](https://eve.dev) extension that turns an agent run into an activity log: one row per step, sub-agents that branch off and merge back, failures in red, and a shareable receipt when the run is done.
 
+![Live view filling in while the agent runs: a scripted coding run with real file edits and real tests](docs/live.gif)
+
+<sub>Demo: eve's mock model plays scripted decisions; the file edits and `node --test` runs are real; the PR is a stub.</sub>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/receipt-dark.png">
   <img src="docs/receipt-light.png" width="480" alt="A Run Receipt for a coding run: Plan, Build and Test phases, two sub-agent lanes that fork and merge, a failing test run and the fix">
@@ -12,8 +16,6 @@
 - **A plain-text transcript** of the same run, for terminals, CI logs and PR comments.
 
 It's built from eve's own session stream (stream v27), not from what the agent says it did.
-
-![Live view filling in while the agent runs](docs/live.gif)
 
 ## Install and use (3 steps)
 
@@ -60,17 +62,18 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 - **One row per call.** `call.requested` opens the row (shown as *running*, with a pulsing dot). `call.settled` updates that row in place. eve's hidden calls and task controls are skipped.
 - **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. The lane bends back into the main rail at the row where the parent recorded the result. A lane with no recorded result stays open and ends in **No return recorded**.
 - **Failures and warnings.** Failed calls and failing test runs are red. Badges come from the runner's own summary (`2 of 9 failed`, from node:test, Jest, Vitest or pytest output). A non-zero exit from a command that isn't a test run, or a denied or cancelled call, is an amber warning.
-- **Diff counts only when they're attributable.** `edit_file` has its own before and after text. A new file counts its lines. A rewrite gets counts only if the receipt saw the full previous content from an untruncated `read_file` or an earlier write. Shell commands never get counts.
-- **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. `receipts__phase` overrides the inference.
+- **Diff counts only when they're attributable.** `edit_file` has its own before and after text. A new file counts its lines. A rewrite gets counts only if the receipt saw the full previous content from an untruncated `read_file` or an earlier write. Shell commands never get counts, and because a command may have changed any file, the receipt forgets earlier file contents after one. A diff too large to compute exactly shows no count rather than a guess.
+- **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names a "Ship" phase), inference stops and phases change only when it calls the tool again.
+- **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind a *Failing tests* disclosure, and the transcript prints them under the row.
 - **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into. The final reply becomes a *wrapped up* row.
 - **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated by their eve position.
 
-## Safe to share
+## Made to share (review before you do)
 
-- The receipt's `Content-Security-Policy` is `default-src 'none'`. It has no fonts, images or scripts from anywhere. Chips that link to a PR open in a new tab with `noopener noreferrer`, and only `http(s)` links are kept.
+- The receipt makes no network requests: its `Content-Security-Policy` starts from `default-src 'none'` and only allows the page's own inline CSS and script (for Replay and the theme toggle) plus `data:` images. It has no fonts, images or scripts from anywhere. Chips that link to a PR open in a new tab with `noopener noreferrer`, and only `http(s)` links are kept.
 - All text is escaped, including the JSON embedded in the page.
-- Things that look like credentials (API keys, bearer tokens, `password=`, private keys) are redacted before rendering. Raw tool output is not included. Commands are shortened.
-- Routes default to `access: "local"`: loopback only, and never when `NODE_ENV`/`VERCEL_ENV` is production. Use `access: "token"` with a `token` for a deployed agent. `"public"` exists for demos.
+- Things that look like credentials (API keys, bearer tokens, `password=`, private keys) are redacted before rendering, in commands, quotes, file names and phase labels. Raw tool output is not included, apart from failing test names. Commands are shortened. Redaction is pattern-based, so read a receipt before you post it. The CLI's `.ndjson` exports are raw session data and are not redacted.
+- Routes default to `access: "local"`: they answer only requests addressed to a loopback host (`127.0.0.1`, `localhost`, `::1`), and never when `NODE_ENV`/`VERCEL_ENV` is production. For a deployed agent use `access: "token"` with a `token`, and open the live view as `/eve/v1/receipts/<id>?token=…` (the page passes the token on to its stream and download links; API clients can send `Authorization: Bearer …` instead). `"public"` exists for demos.
 
 ## Options
 
@@ -79,7 +82,7 @@ receipts({
   dir: ".run-receipts",   // where end-of-turn receipts go; false to skip files
   access: "local",        // "local" | "token" | "public" for the /eve/v1/receipts routes
   token: process.env.RECEIPTS_TOKEN,
-  timeZone: "UTC",        // row times
+  timeZone: "UTC",        // row times (default: the server's time zone)
   agentName: "Atlas",     // display name for the main agent
   narration: true,        // show narration as quoted notes
 });
@@ -95,7 +98,7 @@ pnpm demo                         # one run; prints the transcript and writes th
 node examples/coding-agent/scripts/demo.mjs --pace 900 --keep   # slower, so you can watch the live view
 ```
 
-To use a real model, change `model` in `examples/coding-agent/agent/agent.ts` to a provider model (for example `"anthropic/claude-sonnet-4.5"`) and set that provider's key in `.env.local`.
+To use a real model, change `model` in `examples/coding-agent/agent/agent.ts` to a provider model id and set that provider's key in `.env.local`.
 
 ## Develop
 
