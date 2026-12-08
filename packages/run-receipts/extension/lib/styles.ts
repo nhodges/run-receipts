@@ -32,8 +32,7 @@ body.rr-page{margin:0;background:var(--bg);min-height:100vh}
 .rr-row time{color:var(--faint);font-size:12.5px;line-height:24px;padding-top:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rr-phase{display:grid;grid-template-columns:var(--rr-gutter,22px) 1fr;column-gap:10px;min-height:34px}
 .rr-phase h2{margin:0;font-size:12.5px;font-weight:550;color:var(--muted);padding:12px 0 2px;letter-spacing:.01em}
-.rr-mark{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:5px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);font-size:10px;font-weight:750;vertical-align:-3px;margin-right:6px;position:relative}
-.rr-mark::after{content:"";position:absolute;right:-2px;bottom:-2px;width:6px;height:6px;border-radius:2px;background:var(--c);box-shadow:0 0 0 1.5px var(--card)}
+.rr-mark{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:color-mix(in srgb,var(--c) 15%,var(--card));color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 28%,transparent);font-size:10.5px;font-weight:720;line-height:1;vertical-align:-3px;margin-right:7px}
 .rr-agent{font-weight:620}
 .rr-act{color:var(--muted)}
 .rr-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;background:var(--chip);color:var(--chip-ink);border-radius:7px;padding:0 7px;line-height:22px;font-size:13px;vertical-align:baseline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;border:1px solid transparent}
@@ -52,7 +51,7 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-row.s-running .rr-main{background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--a0) 8%,transparent) 50%,transparent 70%) no-repeat;background-size:200% 100%;animation:rr-sweep 1.8s ease-in-out infinite}
 .rr-row.k-open .rr-line{color:var(--faint);font-style:italic}
 .rr-gutter .dash{stroke-dasharray:3 3}
-.rr-dot{stroke:var(--knock);stroke-width:3}
+.rr-dot{stroke:var(--knock);stroke-width:2}
 .rr-halo{fill:none;stroke-width:1.5;opacity:.5;transform-box:fill-box;transform-origin:center;animation:rr-halo 1.4s ease-out infinite}
 .rr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rr-empty{color:var(--faint);padding:18px 0 8px;margin:0}

@@ -577,6 +577,13 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
     return;
   }
 
+  if ((short === "note" || short === "phase") && (e.action === "left a note" || e.action === "moved on")) {
+    // Looked like one of our tools but its output has no marker: it's the app's own tool.
+    e.kind = "tool";
+    e.action = "used";
+    e.chips = [{ kind: "tool", label: trunc(p.name.replace(/__/g, " · "), 40) }];
+  }
+
   if (!ok) {
     const failed = d.outcome === "failed" || d.outcome === "error";
     e.status = failed ? "failed" : "warning";

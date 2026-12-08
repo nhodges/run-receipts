@@ -1,0 +1,26 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter run-receipts build
+      - run: pnpm --filter run-receipts typecheck
+      - run: pnpm --filter run-receipts test
+      - run: pnpm --filter coding-agent typecheck
+      - name: example run (scripted model, real tools)
+        run: pnpm --filter coding-agent demo

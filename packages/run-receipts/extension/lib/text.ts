@@ -18,7 +18,9 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
       out.push("", phase.toUpperCase());
     }
     const depth = laneDepth.get(e.lane) ?? 1;
-    const rail = depth === 0 ? (e.kind === "fork" ? "├┐" : e.kind === "merge" ? "├┘" : "│ ") : `${"│ ".repeat(depth)}`.replace(/│ $/, e.kind === "open" ? "╳ " : "● ");
+    const rail = depth === 0
+      ? e.kind === "fork" ? "├┐" : e.kind === "merge" ? "├┘" : "│ "
+      : "│" + " │".repeat(depth - 1) + (e.kind === "open" ? "○" : "●");
     const time = formatTime(e.at, opts, withSeconds).padStart(withSeconds ? 11 : 8);
     const mark = e.status === "failed" ? "✗" : e.status === "warning" ? "!" : e.status === "running" ? "…" : "·";
     const chips = e.chips.map((c) => (c.kind === "cmd" ? `\`${c.label}\`` : c.href ? `${c.label} <${c.href}>` : `[${c.label}]`)).join(" ");
@@ -26,7 +28,7 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
     const badge = e.badge ? ` (${e.badge.text})` : "";
     const text = e.kind === "open" ? "No return recorded" : [e.action, chips].filter(Boolean).join(" ");
     out.push(`${time} ${mark} ${rail} ${agentName(e.agent).padEnd(width)} ${text}${diff}${badge}`);
-    if (e.quote) for (const q of e.quote.split("\n")) out.push(`${" ".repeat(time.length + 3)}${"│ ".repeat(depth + 1)}  > ${q}`);
+    if (e.quote) for (const q of e.quote.split("\n")) out.push(`${" ".repeat(time.length + 3)}${"│ ".padEnd(rail.length)} ${" ".repeat(width)}   “${q}”`.replace(/“(.*)”$/, (_m, t) => `“${t}”`));
   }
   const t = r.totals;
   out.push("", "-".repeat(48));
