@@ -64,3 +64,19 @@ test("cli fetch validates session ids and writes only inside -o", async () => {
     rmSync(out, { recursive: true });
   }
 });
+
+test("writeContained replaces a planted symlink instead of writing through it", async () => {
+  const { writeContained } = await import("../extension/lib/ids.ts");
+  const { mkdirSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "rr-wc-"));
+  const dir = join(root, "out"); mkdirSync(dir);
+  const victim = join(root, "victim.txt"); writeFileSync(victim, "untouched");
+  symlinkSync(victim, join(dir, "session_x.html"));
+  symlinkSync(root, `${join(dir, "session_x.html")}.tmp`);
+  await writeContained(dir, "session_x.html", "<p>new</p>");
+  assert.equal(readFileSync(victim, "utf8"), "untouched");
+  assert.equal(lstatSync(join(dir, "session_x.html")).isSymbolicLink(), false);
+  assert.equal(readFileSync(join(dir, "session_x.html"), "utf8"), "<p>new</p>");
+  await assert.rejects(writeContained(dir, "../escape.html", "x"));
+  rmSync(root, { recursive: true });
+});

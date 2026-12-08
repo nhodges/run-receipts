@@ -13,3 +13,21 @@ export function containedPath(dir: string, name: string): string {
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error(`refusing to write outside ${base}: ${name}`);
   return target;
 }
+
+/**
+ * Write `name` inside `dir`. The body goes to a fresh temp file (exclusive create, so a planted link is never
+ * followed) and is renamed over the destination, which replaces a link at that name instead of writing through it.
+ */
+export async function writeContained(dir: string, name: string, body: string): Promise<void> {
+  const { writeFile, rename, rm } = await import("node:fs/promises");
+  const { randomBytes } = await import("node:crypto");
+  const target = containedPath(dir, name);
+  const tmp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await writeFile(tmp, body, { flag: "wx" });
+    await rename(tmp, target);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
+}

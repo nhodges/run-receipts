@@ -1,7 +1,6 @@
 // run-receipts CLI: render receipts from recorded streams, fetch one from a running eve app,
 // or watch any eve app live without installing the extension.
-import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, join, resolve } from "node:path";
 import { foldReceipt } from "../extension/lib/fold.ts";
@@ -10,25 +9,10 @@ import { renderTranscript } from "../extension/lib/text.ts";
 import { renderLiveHtml } from "../extension/lib/live.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
 import { collectSessions, isSubSession } from "../extension/lib/collect.ts";
-import { containedPath, isSessionId } from "../extension/lib/ids.ts";
+import { containedPath, isSessionId, writeContained } from "../extension/lib/ids.ts";
 import { liveReceipts } from "../extension/lib/live-feed.ts";
 import type { SessionStream } from "../extension/lib/types.ts";
 
-/**
- * Write `name` inside `dir`. The body goes to a fresh temp file (exclusive create, so a planted link is never
- * followed) and is renamed over the destination, which replaces a link at that name instead of writing through it.
- */
-async function writeContained(dir: string, name: string, body: string): Promise<void> {
-  const target = containedPath(dir, name);
-  const tmp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    await writeFile(tmp, body, { flag: "wx" });
-    await rename(tmp, target);
-  } catch (err) {
-    await rm(tmp, { force: true });
-    throw err;
-  }
-}
 
 const HELP = `run-receipts — activity-log receipts for eve agent runs
 
