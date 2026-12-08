@@ -226,6 +226,33 @@ test("a stubbed PR says so, and a tool that only mentions a PR 'linked' it", () 
   assert.equal(linked.entries[0]!.action, "linked");
 });
 
+test("only a tool that opens PRs 'opened' one; get/list tools linked it", () => {
+  const url = { url: "https://github.com/acme/shop/pull/57" };
+  for (const [name, want] of [["create_pull_request", "opened"], ["open_pr", "opened"], ["get_pr", "linked"], ["list_prs", "linked"], ["comment_pr", "linked"]]) {
+    const r = foldReceipt([stream("s_root", [...start(), call("p", name!, {}), settled("p", url), ...end])]);
+    assert.equal(r.entries[0]!.action, want, name);
+  }
+});
+
+test("a failed or denied edit does not count as a changed file; input.file is a path too", () => {
+  const r = foldReceipt([
+    stream("s_root", [
+      ...start(),
+      call("w0", "write_file", { path: "ok.ts", content: "1\n" }),
+      settled("w0", { existed: false }),
+      call("w1", "write_file", { path: "denied.ts", content: "1\n" }),
+      settled("w1", undefined, "denied"),
+      call("w2", "edit_file", { path: "broken.ts", edits: [] }),
+      settled("w2", undefined, "failed", { error: { message: "no match" } }),
+      call("w3", "write_file", { file: "alt.ts", content: "1\n2\n" }),
+      settled("w3", { existed: false }),
+      ...end,
+    ]),
+  ]);
+  assert.deepEqual(r.totals.filesChanged, ["alt.ts", "ok.ts"]);
+  assert.equal(r.entries.find((e) => e.chips[0]?.label === "alt.ts")!.diff?.added, 2);
+});
+
 test("failed turns are recorded as errors", () => {
   const r = foldReceipt([stream("s_root", [...start(), ["turn.settled", { turnId: "turn_0", outcome: "failed", error: { message: "MODEL_CALL_FAILED" } }, { turnId: "turn_0" }]])]);
   assert.deepEqual([r.entries[0]!.kind, r.entries[0]!.status, r.entries[0]!.detail], ["error", "failed", "MODEL_CALL_FAILED"]);

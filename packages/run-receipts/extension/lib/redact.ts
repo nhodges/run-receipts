@@ -29,10 +29,16 @@ const RULES: Rule[] = [
   { re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g },
   // Credentials inside URLs: user:pass@host, and sensitive query parameters.
   { re: /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#@:]+:[^\s/?#@]+@/gi, keep: true, tail: "@" },
+  // A token used as the whole userinfo (https://<token>@github.com/...). Short names such as git@ are kept.
+  { re: /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#@:]{16,}@/gi, keep: true, tail: "@" },
   { re: /([?&](?:access_token|refresh_token|id_token|token|key|api_key|apikey|sig|signature|password|secret|client_secret|code|x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)[^&\s#"'<>]+/gi, keep: true },
   // Authorization headers.
   { re: /(bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, keep: true },
   { re: /(basic\s+)[A-Za-z0-9+/]{8,}={0,2}/gi, keep: true },
+  // Cookie headers carry session credentials.
+  { re: /(\b(?:set-)?cookie\s*:\s*)[^\r\n"']+/gi, keep: true },
+  // curl -u / --user user:password
+  { re: /((?:^|\s)(?:-u|--user)(?:\s+|=))("[^"]*:[^"]*"|'[^']*:[^']*'|[^\s"':]+:[^\s"']+)/g, keep: true },
   // Quoted keys: "api_key": "…", 'password': '…'
   { re: new RegExp(String.raw`(["'](?:[\w.-]*[_.-])?${SECRET_WORD}(?:[_.-][\w.-]*)?["']\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,}\]]+)`, "gi"), keep: true },
   // Assignments: PASSWORD=…, AWS_SECRET_ACCESS_KEY=…, db-password: …, --token=…

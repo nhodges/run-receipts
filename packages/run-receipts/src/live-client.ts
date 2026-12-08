@@ -109,11 +109,26 @@ function render() {
   else if (fresh.size) jump.classList.add("show");
 }
 
+/** Show a status line where the log would be (only while no rows have arrived). */
+function status(text: string): void {
+  const empty = root.querySelector<HTMLElement>(".rr-empty");
+  if (!empty) return;
+  empty.textContent = text;
+  empty.hidden = Boolean(latest && latest.entries.length);
+}
+
+class Refused extends Error {}
+
 async function follow(attempt = 0): Promise<void> {
   // Each line is a whole receipt, so a reconnect just picks up the latest state.
   const url = `${cfg.base}/${encodeURIComponent(cfg.sessionId)}/live${cfg.query}`;
   try {
     const res = await fetch(url, { headers: { accept: "application/x-ndjson" } });
+    // A 4xx (bad id, no access, a sub-agent session) will not change on retry: say so and stop.
+    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+      const why = (await res.text().catch(() => "")).trim().slice(0, 200);
+      throw new Refused(`Can't open this run (HTTP ${res.status})${why ? `: ${why}` : "."}`);
+    }
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
@@ -135,8 +150,11 @@ async function follow(attempt = 0): Promise<void> {
     }
     // A clean close without the end of the run (lease expiry, proxy timeout) is not the end: reconnect.
     if (!ended && latest?.working !== false) throw new Error("stream closed early");
-  } catch {
-    if (attempt < 20 && !ended) setTimeout(() => void follow(attempt + 1), Math.min(8000, 500 * 2 ** attempt));
+  } catch (err) {
+    if (err instanceof Refused) return status(err.message);
+    if (ended) return;
+    if (attempt < 20) setTimeout(() => void follow(attempt + 1), Math.min(8000, 500 * 2 ** attempt));
+    else status("Lost the connection to the run. Reload the page to try again.");
   }
 }
 

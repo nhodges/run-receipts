@@ -22,6 +22,10 @@ test("credentials in URLs, auth headers, JSON and env assignments are redacted",
     [`deploy --token ${VALUE} --verbose`, "deploy --token [redacted] --verbose"],
     [`https://bucket.example/f?X-Amz-Signature=${VALUE}&part=1`, "?X-Amz-Signature=[redacted]&part=1"],
     [fake("sk", "_live_", "a1B2c3D4e5F6g7H8"), "[redacted]"],
+    [`git clone https://${VALUE}xyz@github.com/acme/shop`, "https://[redacted]@github.com/acme/shop"],
+    [`curl -H 'Cookie: sid=${VALUE}' https://x.test`, "Cookie: [redacted]"],
+    [`curl -u bob:${VALUE} https://x.test`, "-u [redacted] https://x.test"],
+    [`curl --user=bob:${VALUE} https://x.test`, "--user=[redacted]"],
     [fake("-----BEGIN RSA PRIVATE", " KEY-----\nMIIabc"), "[redacted]"],
   ];
   for (const [input, want] of cases) {
@@ -32,7 +36,7 @@ test("credentials in URLs, auth headers, JSON and env assignments are redacted",
 });
 
 test("ordinary text is left alone", () => {
-  const text = "max_tokens=500 · tokens: 15680 · author: Dana · keyboard: us · 9 passed";
+  const text = "max_tokens=500 · tokens: 15680 · author: Dana · keyboard: us · 9 passed · sort -u names.txt · ssh://git@github.com/acme/shop";
   assert.equal(redact(text), text);
 });
 

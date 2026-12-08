@@ -23,11 +23,25 @@ export interface LiveSnapshot {
   ended: boolean;
 }
 
+/** Resolve when `arm` calls back or the signal aborts; the abort listener is removed either way. */
+function until(signal: AbortSignal, arm: (done: () => void) => (() => void) | void): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    let disarm: (() => void) | void;
+    const done = () => {
+      signal.removeEventListener("abort", done);
+      disarm?.();
+      resolve();
+    };
+    signal.addEventListener("abort", done, { once: true });
+    disarm = arm(done);
+  });
+}
+
 const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((done) => {
-    if (signal.aborted) return done();
+  until(signal, (done) => {
     const t = setTimeout(done, ms);
-    signal.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
+    return () => clearTimeout(t);
   });
 
 const recordKey = (r: any): string =>
@@ -81,14 +95,15 @@ export async function* liveReceipts(rootId: string, open: FollowStream, opts: Li
   void follow(rootId);
   let last = "";
   while (!signal.aborted) {
-    if (!dirty) await new Promise<void>((done) => { wake = done; signal.addEventListener("abort", () => done(), { once: true }); });
+    if (!dirty) await until(signal, (done) => { wake = done; return () => { if (wake === done) wake = undefined; }; });
     if (signal.aborted) break;
     await sleep(debounce, signal);
     dirty = false;
     const receipt = foldReceipt([...streams.values()].map(({ sessionId, records }) => ({ sessionId, records })), opts);
     const rootEnded = ended.has(rootId);
     if (rootEnded) receipt.working = false;
-    const json = JSON.stringify(receipt);
+    // The end marker can arrive after the last change to the receipt; it still gets its own snapshot.
+    const json = JSON.stringify({ receipt, ended: rootEnded });
     if (json !== last) {
       last = json;
       yield { receipt, ended: rootEnded };

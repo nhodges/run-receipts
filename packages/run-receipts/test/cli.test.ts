@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, existsSync, rmSync, symlinkSync, writeFileSync, readFileSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { containedPath } from "../extension/lib/ids.ts";
@@ -49,6 +49,16 @@ test("cli fetch validates session ids and writes only inside -o", async () => {
     assert.equal(ok.status, 0, ok.stderr);
     assert.deepEqual(readdirSync(out).sort(), ["session_root01.html", "session_root01.json", "session_root01.ndjson", "session_root01.txt"]);
     assert.equal(existsSync("/tmp/rr-escape.ndjson"), false);
+    // A link planted at an output name is replaced, never written through.
+    const outside = join(mkdtempSync(join(tmpdir(), "rr-outside-")), "victim.txt");
+    writeFileSync(outside, "untouched");
+    rmSync(join(out, "session_root01.txt"));
+    symlinkSync(outside, join(out, "session_root01.txt"));
+    const again = await run(["fetch", `http://127.0.0.1:${port}`, "session_root01", "-o", out]);
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(readFileSync(outside, "utf8"), "untouched");
+    assert.equal(lstatSync(join(out, "session_root01.txt")).isSymbolicLink(), false);
+    assert.ok(!readdirSync(out).some((f) => f.endsWith(".tmp")));
   } finally {
     server.close();
     rmSync(out, { recursive: true });

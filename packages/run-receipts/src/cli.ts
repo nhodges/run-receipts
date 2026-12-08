@@ -1,6 +1,7 @@
 // run-receipts CLI: render receipts from recorded streams, fetch one from a running eve app,
 // or watch any eve app live without installing the extension.
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { basename, join, resolve } from "node:path";
 import { foldReceipt } from "../extension/lib/fold.ts";
@@ -12,6 +13,22 @@ import { collectSessions, isSubSession } from "../extension/lib/collect.ts";
 import { containedPath, isSessionId } from "../extension/lib/ids.ts";
 import { liveReceipts } from "../extension/lib/live-feed.ts";
 import type { SessionStream } from "../extension/lib/types.ts";
+
+/**
+ * Write `name` inside `dir`. The body goes to a fresh temp file (exclusive create, so a planted link is never
+ * followed) and is renamed over the destination, which replaces a link at that name instead of writing through it.
+ */
+async function writeContained(dir: string, name: string, body: string): Promise<void> {
+  const target = containedPath(dir, name);
+  const tmp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await writeFile(tmp, body, { flag: "wx" });
+    await rename(tmp, target);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
+}
 
 const HELP = `run-receipts — activity-log receipts for eve agent runs
 
@@ -107,11 +124,11 @@ async function main() {
     await mkdir(dir, { recursive: true });
     const raw = a.one("raw") === "true";
     // Every file name is a validated session id, and every path must stay inside the output directory.
-    if (raw) for (const s of streams) if (isSessionId(s.sessionId)) await writeFile(containedPath(dir, `${s.sessionId}.ndjson`), s.records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    if (raw) for (const s of streams) if (isSessionId(s.sessionId)) await writeContained(dir, `${s.sessionId}.ndjson`, s.records.map((r) => JSON.stringify(r)).join("\n") + "\n");
     const receipt = foldReceipt(streams, { final: true, agentName });
-    await writeFile(containedPath(dir, `${sessionId}.html`), renderReceiptHtml(receipt, { timeZone: tz }));
-    await writeFile(containedPath(dir, `${sessionId}.txt`), renderTranscript(receipt, { timeZone: tz }));
-    await writeFile(containedPath(dir, `${sessionId}.json`), JSON.stringify(receipt, null, 2));
+    await writeContained(dir, `${sessionId}.html`, renderReceiptHtml(receipt, { timeZone: tz }));
+    await writeContained(dir, `${sessionId}.txt`, renderTranscript(receipt, { timeZone: tz }));
+    await writeContained(dir, `${sessionId}.json`, JSON.stringify(receipt, null, 2));
     process.stdout.write(renderTranscript(receipt, { timeZone: tz }));
     process.stderr.write(`\nwrote ${join(dir, sessionId)}.{html,txt,json}${raw ? ` and ${streams.length} raw stream file(s)` : ""}\n`);
     return;

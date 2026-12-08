@@ -363,7 +363,6 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           pending.set(callId, { entry: e, name, kind: String(capb.kind ?? "tool"), input, session: sid });
           if (entry.chips[0]?.kind === "file" && entry.chips[0].title) {
             files.add(entry.chips[0].title);
-            if (entry.kind === "edit") changed.add(entry.chips[0].title);
           }
           break;
         }
@@ -405,6 +404,8 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
             break;
           }
           settleCall(p, d, f.at, known, R);
+          // Only an edit that went through counts as a changed file.
+          if (p.entry.kind === "edit" && p.entry.status === "done" && p.entry.chips[0]?.kind === "file" && p.entry.chips[0].title) changed.add(p.entry.chips[0].title);
           break;
         }
         default:
@@ -583,6 +584,14 @@ export function describeCall(name: string, capb: any, input: any, R: (s: string)
   return { kind: "tool", action: "used", chips: [{ kind: "tool", label: trunc(pretty, 40), title: label }], detail: label };
 }
 
+/** The file a file tool targets, under any of the input names the tools use. */
+const OPENS_PR = /(^|[_-])(open|create|new|submit|make)[_-]?(pr|pull[_-]?request)s?($|[_-])/i;
+
+function pathOf(input: any): string | undefined {
+  const v = input?.filePath ?? input?.path ?? input?.file;
+  return typeof v === "string" ? v : undefined;
+}
+
 function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, R: (s: string) => string) {
   const e = p.entry as Draft;
   e.endedAt = at;
@@ -617,7 +626,7 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
     // A failed or cancelled write may still have changed files: drop pre-images rather than guess later diffs.
     if (short === "bash") known.clear();
     else if (short === "write_file" || short === "edit_file") {
-      const p0 = typeof p.input?.filePath === "string" ? p.input.filePath : typeof p.input?.path === "string" ? p.input.path : undefined;
+      const p0 = pathOf(p.input);
       if (p0) known.delete(relPath(String(p0)));
     }
     const failed = d.outcome === "failed" || d.outcome === "error";
@@ -629,7 +638,7 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
   }
 
   e.status = "done";
-  const path = typeof p.input?.filePath === "string" ? p.input.filePath : typeof p.input?.path === "string" ? p.input.path : undefined;
+  const path = pathOf(p.input);
   const key = path ? relPath(String(path)) : undefined;
 
   if (short === "read_file" && key && typeof out.content === "string" && out.truncated === false && p.input?.offset == null && p.input?.limit == null) {
@@ -711,8 +720,8 @@ function settleCall(p: Pending, d: any, at: string, known: Map<string, string>, 
       // A tool can mark its result as a stand-in ({ stub: true }); the receipt says so instead of implying a real PR.
       const stub = out && typeof out === "object" && (out as any).stub === true;
       e.chips.push({ kind: "pr", label: `PR #${pr[3]}${stub ? " (stub)" : ""}`, href: pr[0], title: `${pr[1]}/${pr[2]}#${pr[3]}${stub ? " (stub)" : ""}` });
-      // Only a tool whose name says it opens pull requests "opened" one; anything else just linked it.
-      if (e.action === "used") e.action = /(^|[_-])(pr|pull|pull[_-]?request)s?($|[_-])/i.test(short) ? "opened" : "linked";
+      // Only a tool whose name says it opens or creates pull requests "opened" one; anything else (get_pr, list_prs) just linked it.
+      if (e.action === "used") e.action = OPENS_PR.test(short) ? "opened" : "linked";
       e.chips = e.chips.filter((c) => c.kind !== "tool");
     }
   }

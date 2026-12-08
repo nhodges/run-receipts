@@ -75,3 +75,16 @@ test("sub-agent sessions are not served as roots", async () => {
   assert.equal(await isSubSession(open, "session_child1"), true);
   assert.equal(await isSubSession(open, "session_root01"), false);
 });
+
+test("the end marker gets its own snapshot even when the receipt no longer changes", async () => {
+  const data = sessions();
+  async function* open(id: string) {
+    for (const rec of data.get(id) ?? []) yield rec;
+    // the end marker arrives well after the last record has been folded and sent
+    await new Promise((r) => setTimeout(r, 40));
+    yield { $eve: "stream.ended" };
+  }
+  const snaps = [];
+  for await (const s of liveReceipts("session_root01", open, { debounceMs: 0, retries: 0 })) snaps.push(s);
+  assert.equal(snaps.at(-1)!.ended, true);
+});

@@ -18,6 +18,16 @@ function guard(request: Request, sessionId: string | undefined): Response | unde
   return undefined;
 }
 
+const notRoot = () => new Response("Open the run's root session; sub-agent sessions are shown inside it.", { status: 404, headers: noStore });
+
+/** Every route serves root sessions only; a sub-agent session is part of its parent's receipt. */
+async function rootGuard(request: Request, sessionId: string | undefined, attachSession: (id: string) => any): Promise<Response | undefined> {
+  const bad = guard(request, sessionId);
+  if (bad) return bad;
+  if (await isSubSession((id) => attachSession(id).stream({ follow: false }), sessionId!)) return notRoot();
+  return undefined;
+}
+
 async function finalReceipt(attachSession: (id: string) => any, sessionId: string) {
   const cfg = extension.config;
   const streams = await collectSessions(sessionId, (id) => attachSession(id).stream({ follow: false }));
@@ -27,8 +37,8 @@ async function finalReceipt(attachSession: (id: string) => any, sessionId: strin
 export default defineChannel({
   routes: [
     // Live view: open in a browser while the agent works.
-    GET("/eve/v1/receipts/:sessionId", async (request, { params }) => {
-      const bad = guard(request, params.sessionId);
+    GET("/eve/v1/receipts/:sessionId", async (request, { attachSession, params }) => {
+      const bad = await rootGuard(request, params.sessionId, attachSession);
       if (bad) return bad;
       const cfg = extension.config;
       const token = cfg.access === "token" ? new URL(request.url).searchParams.get("token") ?? undefined : undefined;
@@ -39,12 +49,9 @@ export default defineChannel({
     // the opened session and the sub-agent sessions it opens; the browser never chooses which session to read
     // and never receives raw session data.
     GET("/eve/v1/receipts/:sessionId/live", async (request, { attachSession, params }) => {
-      const bad = guard(request, params.sessionId);
+      const bad = await rootGuard(request, params.sessionId, attachSession);
       if (bad) return bad;
       const cfg = extension.config;
-      if (await isSubSession((id) => attachSession(id).stream({ follow: false }), params.sessionId!)) {
-        return new Response("Open the run's root session; sub-agent sessions are shown inside it.", { status: 404 });
-      }
       const abort = new AbortController();
       request.signal?.addEventListener("abort", () => abort.abort(), { once: true });
       const snapshots = liveReceipts(params.sessionId!, (id, signal) => attachSession(id).stream({ signal }), { agentName: cfg.agentName, narration: cfg.narration }, abort.signal);
@@ -52,7 +59,7 @@ export default defineChannel({
     }),
     // The finished, self-contained receipt (zero network) and its plain-text transcript.
     GET("/eve/v1/receipts/:sessionId/receipt.html", async (request, { attachSession, params }) => {
-      const bad = guard(request, params.sessionId);
+      const bad = await rootGuard(request, params.sessionId, attachSession);
       if (bad) return bad;
       const receipt = await finalReceipt(attachSession, params.sessionId!);
       return new Response(renderReceiptHtml(receipt, { timeZone: extension.config.timeZone }), {
@@ -60,13 +67,13 @@ export default defineChannel({
       });
     }),
     GET("/eve/v1/receipts/:sessionId/transcript.txt", async (request, { attachSession, params }) => {
-      const bad = guard(request, params.sessionId);
+      const bad = await rootGuard(request, params.sessionId, attachSession);
       if (bad) return bad;
       const receipt = await finalReceipt(attachSession, params.sessionId!);
       return new Response(renderTranscript(receipt, { timeZone: extension.config.timeZone }), { headers: { "content-type": "text/plain; charset=utf-8", ...noStore } });
     }),
     GET("/eve/v1/receipts/:sessionId/receipt.json", async (request, { attachSession, params }) => {
-      const bad = guard(request, params.sessionId);
+      const bad = await rootGuard(request, params.sessionId, attachSession);
       if (bad) return bad;
       return Response.json(await finalReceipt(attachSession, params.sessionId!), { headers: noStore });
     }),

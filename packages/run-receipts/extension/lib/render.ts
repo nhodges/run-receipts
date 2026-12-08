@@ -38,9 +38,15 @@ export function formatTime(at: string | undefined, opts: RenderOptions = {}, wit
   if (!at) return "";
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat(opts.locale ?? "en-US", {
-    hour: "numeric", minute: "2-digit", ...(withSeconds ? { second: "2-digit" } : {}), timeZone: opts.timeZone,
+  const fmt = (timeZone: string | undefined) => new Intl.DateTimeFormat(opts.locale ?? "en-US", {
+    hour: "numeric", minute: "2-digit", ...(withSeconds ? { second: "2-digit" } : {}), timeZone,
   }).format(d);
+  try {
+    return fmt(opts.timeZone || undefined);
+  } catch {
+    // An unknown time zone (a typo in config or --tz) falls back to the host's zone instead of failing the render.
+    return fmt(undefined);
+  }
 }
 
 export function formatDuration(msTotal: number): string {

@@ -94,3 +94,9 @@ test("routes are local-only by default; token mode needs the token", () => {
     process.env.NODE_ENV = prev;
   }
 });
+
+test("an unknown time zone falls back to the host zone instead of throwing", async () => {
+  const { formatTime } = await import("../extension/lib/render.ts");
+  assert.ok(formatTime("2026-12-08T09:12:05Z", { timeZone: "Not/AZone" }).length > 0);
+  assert.ok(formatTime("2026-12-08T09:12:05Z", { timeZone: "" }).length > 0);
+});

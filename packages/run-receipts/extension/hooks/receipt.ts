@@ -1,6 +1,7 @@
 import { defineHook } from "eve/hooks";
 import extension from "../extension";
-import { collectSessions } from "../lib/collect.ts";
+import { collectSessions, isSubSession } from "../lib/collect.ts";
+import { containedPath, isSessionId } from "../lib/ids.ts";
 import { foldReceipt } from "../lib/fold.ts";
 import { renderReceiptHtml } from "../lib/html.ts";
 import { renderTranscript } from "../lib/text.ts";
@@ -15,16 +16,19 @@ export default defineHook({
     },
     async "turn.settled"(_event, ctx) {
       const cfg = extension.config;
-      if (cfg.dir === false) return;
+      if (cfg.dir === false || !isSessionId(ctx.session.id)) return;
       try {
         const { sessions } = await import("eve/server");
         const { mkdir, writeFile, rename } = await import("node:fs/promises");
-        const { join, resolve } = await import("node:path");
-        const streams = await collectSessions(ctx.session.id, (id) => sessions.attach(id).stream({ follow: false }) as AsyncIterable<unknown>);
+        const { resolve } = await import("node:path");
+        const open = (id: string) => sessions.attach(id).stream({ follow: false }) as AsyncIterable<unknown>;
+        // Sub-agent sessions are written as part of their parent's receipt.
+        if (await isSubSession(open, ctx.session.id)) return;
+        const streams = await collectSessions(ctx.session.id, open);
         const receipt = foldReceipt(streams, { final: true, agentName: cfg.agentName, narration: cfg.narration });
         const dir = resolve(process.cwd(), cfg.dir);
         await mkdir(dir, { recursive: true });
-        const base = join(dir, ctx.session.id);
+        const base = containedPath(dir, ctx.session.id);
         const files: Array<[string, string]> = [
           [`${base}.html`, renderReceiptHtml(receipt, { timeZone: cfg.timeZone })],
           [`${base}.txt`, renderTranscript(receipt, { timeZone: cfg.timeZone })],
