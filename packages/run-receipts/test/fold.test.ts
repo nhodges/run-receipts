@@ -239,12 +239,14 @@ test("lineDiff counts changed lines", () => {
 });
 
 test("secrets in commands and quotes are redacted", () => {
+  // Fake credentials, assembled at runtime so secret scanners don't flag the test itself.
   const fake = ["sk", "proj", "abcdefghijklmnopqrstuvwx"].join("-");
+  const bearer = ["abcdefgh", "ijklmnop", "1234"].join("");
   const r = foldReceipt([
-    stream("s_root", [...start(), call("b", "bash", { command: `curl -H "Authorization: Bearer abcdefghijklmnop1234" -d key=${fake}` }), settled("b", { exitCode: 0 }), ...end]),
+    stream("s_root", [...start(), call("b", "bash", { command: ["curl -H \"Authorization: Bearer ", bearer, "\" -d key=", fake].join("") }), settled("b", { exitCode: 0 }), ...end]),
   ]);
   const shown = JSON.stringify(r.entries);
-  assert.ok(!shown.includes("abcdefghijklmnop1234"));
+  assert.ok(!shown.includes(bearer));
   assert.ok(!shown.includes(fake));
   assert.ok(redact("password=hunter2").includes("[redacted]"));
 });
