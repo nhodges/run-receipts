@@ -21,7 +21,7 @@ const GUTTER_PAD = 7; // room right of the last lane
 /** A fork curve leaves the parent this far above the fork row's bottom edge, after a short shared stem below the dot. A merge mirrors it. */
 export const PEEL_IN = 10;
 const PEEL_SPAN = 16; // height of the curve out to the next lane...
-const PEEL_STEP = 3; // ...plus this much for every lane further out, so an outer branch sweeps a little longer than an inner one
+const PEEL_STEP = 1; // ...plus this much for every lane further out, so an outer branch lands a touch after an inner one
 const PALETTE = 6;
 
 export const laneColor = (slot: number) => `var(--a${((slot % PALETTE) + PALETTE) % PALETTE})`;
@@ -200,11 +200,11 @@ export const peelSpan = (lanesApart: number) => PEEL_SPAN + PEEL_STEP * (Math.ma
 
 /**
  * A fork curve from the parent lane (px) out to a lane (x): the four points of one cubic Bézier, as offsets
- * below its start. It leaves and arrives vertical and never doubles back. A merge is its mirror.
+ * below its start. A symmetric S: it leaves and arrives vertical, bends evenly and never doubles back. A merge is its mirror.
  */
 export function peel(px: number, x: number): Array<[number, number]> {
   const h = peelSpan((x - px) / COL);
-  return [[px, 0], [px, h * 0.5], [x, h * 0.72], [x, h]];
+  return [[px, 0], [px, h * 0.4], [x, h * 0.6], [x, h]];
 }
 
 /**
@@ -267,7 +267,7 @@ function dotSvg(entry: Entry, lanes: LaneGeo[]): string {
   if (entry.kind === "open") return `<circle class="rr-dot open" cx="${x}" cy="${DOT_Y}" r="3.5"/>`;
   const tone = entry.status === "failed" ? "fail" : entry.status === "warning" ? "warn" : "ok";
   // The halo is always there; CSS shows it only while the row's step is in flight.
-  return `<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.1"/><circle class="rr-dot ${tone}${entry.kind === "ask" ? " ask" : ""}" cx="${x}" cy="${DOT_Y}" r="4"/>`;
+  return `<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="5.9"/><circle class="rr-dot ${tone}${entry.kind === "ask" ? " ask" : ""}" cx="${x}" cy="${DOT_Y}" r="4"/>`;
 }
 
 export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions): string {
@@ -294,7 +294,9 @@ export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions): stri
       bits.push(` <details class="rr-more"><summary title="${what}">${badge || `<span class="rr-badge ${tone}">${what}</span>`}<span class="rr-sr"> ${what}</span></summary><pre>${esc(e.detail!)}</pre></details>`);
     } else if (badge) bits.push(` ${badge}`);
   }
-  const title = e.detail && !showDetail ? ` title="${esc(e.detail)}"` : "";
+  // The row's tooltip is its detail, unless a chip on the row already shows exactly that.
+  const shown = e.chips.some((c) => c.label === e.detail);
+  const title = e.detail && !showDetail && !shown ? ` title="${esc(e.detail)}"` : "";
   const note = !e.quote ? "" : e.quoteStyle === "aside" ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>` : `<blockquote class="rr-note">${quoteHtml(e.quote)}</blockquote>`;
   const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, opts))}</time>` : "<span></span>";
   return `<div class="rr-main"><div class="rr-line"${title}>${bits.join("")}</div>${note}</div>${time}`;

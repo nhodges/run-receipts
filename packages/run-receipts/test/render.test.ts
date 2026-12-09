@@ -161,7 +161,10 @@ test("fork and merge curves are one smooth cubic with short stems; outer branche
     }
   }
   assert.equal(peelSpan(1), 16);
-  assert.ok(peelSpan(2) - peelSpan(1) >= 3 && peelSpan(2) - peelSpan(1) <= 4, "the outer branch gets 3–4px more sweep");
+  assert.ok(peelSpan(2) - peelSpan(1) >= 1 && peelSpan(2) - peelSpan(1) <= 4, "the outer branch lands a little after the inner one");
+  // a symmetric S: the two handles are equally long, so the bend out of the parent matches the bend into the lane
+  const [q0, q1, q2, q3] = peel(4, 32);
+  assert.ok(Math.abs((q1![1] - q0![1]) - (q3![1] - q2![1])) < 1e-9);
   assert.equal(peelSpan(-1), peelSpan(1));
 
   const full = foldReceipt(loadDir("coding-run"), { final: true });
@@ -193,9 +196,9 @@ test("the halo is a thin ring that only in-flight rows show; the newest dot stay
   const full = foldReceipt(loadDir("coding-run"), { final: true });
   const parts = renderParts(full);
   const row = parts.rows.find((r) => r.entry)!;
-  // 6.1 + 2/2 = 7.1px radius: a ring about 14px across, 2px thick
-  assert.match(row.dot, /^<circle class="rr-halo" cx="\d+" cy="18" r="6\.1"\/><circle class="rr-dot ok" /);
-  assert.match(RECEIPT_CSS, /\.rr-halo\{display:none;fill:none;stroke:var\(--rail-run\);stroke-width:2;/);
+  // 5.9 + 2.2/2 = 7px radius: a faint ring 14px across, about 2px thick
+  assert.match(row.dot, /^<circle class="rr-halo" cx="\d+" cy="18" r="5\.9"\/><circle class="rr-dot ok" /);
+  assert.match(RECEIPT_CSS, /\.rr-halo\{display:none;fill:none;stroke:var\(--rail-run\);stroke-width:2\.2;opacity:\.16;/);
   // shown for a running step or a row the live view marked as working; never just because a row is entering
   assert.match(RECEIPT_CSS, /\.rr-row\.s-running \.rr-halo,\.rr-row\.working \.rr-halo\{display:inline\}/);
   assert.doesNotMatch(RECEIPT_CSS, /\.enter \.rr-halo|\.enter \.rr-mark|\.enter \.rr-dot/);
@@ -221,6 +224,10 @@ test("a chip has a tooltip only when it says more than its label", async () => {
   assert.doesNotMatch(html({ label: "grep -rn parseFloat src", title: "grep -rn parseFloat src" }), /title=/);
   assert.doesNotMatch(html({ label: "invoice.js" }), /title=/);
   assert.match(html({ label: "grep -rn parseFloat…", title: "grep -rn parseFloat src lib test" }), /<span class="rr-chip k-cmd" title="grep -rn parseFloat src lib test">/);
+  // the same goes for the row's own tooltip (its detail): not when a chip already shows exactly that
+  const row = (detail: string) => entryHtml({ ...base, status: "done", detail, chips: [{ kind: "cmd", label: "node --test", title: "node --test" }] }, full, { timeZone: "UTC" });
+  assert.doesNotMatch(row("node --test"), /title=/);
+  assert.match(row("node --test --test-reporter=spec test/*.test.js"), /<div class="rr-line" title="node --test --test-reporter=spec test\/\*\.test\.js">/);
 });
 
 test("the live view's motion: a quick light entrance, a fading thumb, a header clear of the fade", async () => {

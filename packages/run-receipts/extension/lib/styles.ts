@@ -35,7 +35,7 @@ body.rr-page{margin:0;background:var(--bg);min-height:100vh}
 .rr-dot.fail{fill:var(--fail-dot)}.rr-dot.warn{fill:var(--warn-dot)}
 .rr-dot.ask{fill:var(--card);stroke:var(--rail);stroke-width:1.75}
 .rr-dot.open{fill:var(--card);stroke:var(--rail);stroke-width:1.5;stroke-dasharray:2 2}
-.rr-halo{display:none;fill:none;stroke:var(--rail-run);stroke-width:2;opacity:.22;transform-box:fill-box;transform-origin:center}
+.rr-halo{display:none;fill:none;stroke:var(--rail-run);stroke-width:2.2;opacity:.16;transform-box:fill-box;transform-origin:center}
 .rr-row.s-running .rr-halo,.rr-row.working .rr-halo{display:inline}
 .rr-row.working:not(.pre) .rr-halo{animation:rr-halo .12s ease-out both}
 .rr-live .rr-row:last-child .rr-dot.ok:not(.ask){fill:var(--rail-new)}
@@ -113,7 +113,7 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 @keyframes rr-enter{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
 @keyframes rr-rise{from{transform:translateY(4px)}to{transform:none}}
 @keyframes rr-fade{from{opacity:0}to{opacity:1}}
-@keyframes rr-halo{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:.22}}
+@keyframes rr-halo{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:.16}}
 @keyframes rr-sweep{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
 @keyframes rr-cell{0%{opacity:.25}50%{opacity:.9}100%{opacity:.45}}
 @media (max-width:560px){.rr-row{grid-template-columns:var(--rr-gutter,39px) minmax(0,1fr)}.rr-gutter{grid-row:1/span 2}
