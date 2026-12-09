@@ -1,12 +1,14 @@
 // Run the example end to end: fresh copy of ./fixture, `eve dev`, one session, receipt on disk.
-// Usage: node scripts/demo.mjs [--pace 900] [--port 2100] [--keep]
+// Usage: node scripts/demo.mjs [--pace 1400] [--port 2100] [--keep]
+// --pace is the time per step in ms (0 = as fast as it goes). The receipt's clock is stretched so one step reads as one minute.
 import { spawn } from "node:child_process";
 import { cp, rm, mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const port = Number(arg("port", "2100"));
-const pace = arg("pace", "0");
+const pace = arg("pace", "1400");
+const timeScale = Number(pace) > 0 ? String(60_000 / Number(pace)) : "";
 const keep = process.argv.includes("--keep");
 const here = resolve(import.meta.dirname, "..");
 const ws = resolve(here, ".demo-workspace");
@@ -17,7 +19,7 @@ await mkdir(resolve(here, ".run-receipts"), { recursive: true });
 
 const dev = spawn("pnpm", ["exec", "eve", "dev", "--no-ui", "--no-default-extensions", "--port", String(port)], {
   cwd: here,
-  env: { ...process.env, DEMO_WORKSPACE: ws, DEMO_PACE_MS: pace, PORT: String(port) },
+  env: { ...process.env, DEMO_WORKSPACE: ws, DEMO_PACE_MS: pace, DEMO_TIME_SCALE: timeScale, PORT: String(port) },
   stdio: ["ignore", "pipe", "pipe"],
   detached: true,
 });
@@ -35,7 +37,7 @@ const base = `http://127.0.0.1:${port}`;
 const res = await fetch(`${base}/eve/v1/session`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ message: "Invoice totals are off by a cent on long invoices. Fix the rounding and add a tax-inclusive mode." }),
+  body: JSON.stringify({ message: "Fix the invoice rounding" }),
 });
 const { sessionId } = await res.json();
 console.log(`\nsession ${sessionId}\nlive view: ${base}/eve/v1/receipts/${sessionId}\n`);

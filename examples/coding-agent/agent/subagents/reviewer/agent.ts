@@ -8,12 +8,12 @@ export default defineAgent({
     modelId: "scripted-reviewer",
     provider: "run-receipts-demo",
     respond: scripted([
-      { calls: [{ id: "rv-grep", name: "bash", input: { command: "grep -rn \"parseFloat\\|Number(\" src" } }] },
-      { calls: [{ id: "rv-read", name: "read_file", input: { path: "src/format.js" } }] },
+      { wait: 2, calls: [{ id: "rv-grep", name: "bash", input: { command: "grep -rn parseFloat src" } }] },
       {
-        calls: [{ id: "rv-note", name: "receipts__note", input: { text: "formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change." } }],
+        wait: 3,
+        calls: [{ id: "rv-note", name: "receipts__note", input: { text: "formatAmount still runs parseFloat. Fine for display, but @billing should never feed its output back into totals." } }],
       },
-      { reply: "One risk outside invoice.js: formatAmount uses parseFloat; display-only today." },
-    ], { paceScale: 0.35 }),
+      { wait: 0.5, reply: "One risk outside invoice.js: formatAmount uses parseFloat; display-only today." },
+    ]),
   }),
 });

@@ -19,9 +19,9 @@ export default defineAgent({
     modelId: "scripted-docs",
     provider: "run-receipts-demo",
     respond: scripted([
-      { calls: [{ id: "dc-read", name: "read_file", input: { path: "README.md" } }] },
-      { calls: [{ id: "dc-edit", name: "edit_file", input: { path: "README.md", edits: [{ oldText: OLD, newText: NEW }] } }] },
-      { reply: "README now documents cents math and the tax-inclusive mode." },
-    ], { paceScale: 0.35 }),
+      { wait: 1, calls: [{ id: "dc-read", name: "read_file", input: { path: "README.md" } }] },
+      { wait: 3, calls: [{ id: "dc-edit", name: "edit_file", input: { path: "README.md", edits: [{ oldText: OLD, newText: NEW }] } }] },
+      { wait: 1.5, reply: "README now documents cents math and the tax-inclusive mode." },
+    ]),
   }),
 });
