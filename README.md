@@ -131,9 +131,9 @@ node examples/coding-agent/scripts/demo.mjs --pace 0            # as fast as it 
 
 ### A real run
 
-Claude Fable 5.2 fixed the demo shop’s checkout bug in one hands-off Eve turn. It reproduced one failure out of five shop tests, then passed all five. The turn took 107.941 seconds and used 11 model calls, 99,535 input tokens, and 5,250 output tokens through the local adapter. The session ended without opening a PR. Both publish attempts were refused because the fresh checkout had `package.json` at mode `0600` and the publisher requires `0644`. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [Run timeline](docs/real-run/timeline.txt) · [Per-call usage](docs/real-run/adapter-usage.jsonl) · [Example and reproduction steps](examples/real-run)
+Claude Fable 5.2 fixed the demo shop’s checkout bug and opened PR #4 in one hands-off Eve turn on commit `d3b189b`. The shop went from one failing test to five passes. The turn took **39.126 seconds** and used **6 model calls**, with **36,518 input and 2,107 output tokens**. The runner submitted one issue and observed the receipt through turn end without operator intervention. [PR #4](https://github.com/nhodges/run-receipts-demo-shop/pull/4) · [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [Timeline](docs/real-run/timeline.txt) · [Per-call usage](docs/real-run/adapter-usage.jsonl) · [Example and reproduction steps](examples/real-run)
 
-PRs #1 and #2 were closed as superseded. PR #3 remains open from the earlier, operator-assisted run in which the operator moved empty directories out of the shop mid-turn. [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3)
+PRs #1 and #2 were closed as superseded. PR #3 came from an operator-assisted run in which the operator moved empty directories out of the shop mid-turn. It was open when the latest run began and closed after PR #4 opened. The first hands-off attempt passed all five shop tests but opened no PR because the publisher rejected a byte-identical `package.json` at mode `0600`. Its artifacts are preserved in Git at `7122a29`. [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3)
 
 ## Develop
 

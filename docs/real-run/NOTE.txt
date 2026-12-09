@@ -1,27 +1,33 @@
-This directory records the single hands-off Brief F attempt on commit
-d9a91dd8b6201c6f13b7da58ea4d772017b2bbe8. The issue submission was the
-only session start. Between submission and the end of the turn, the
-operator ran no commands against the session or shop. The runner's
-Python observer only read the session response and receipt and checked
-whether the Eve process was alive. See timeline.txt for the commands
-and UTC timestamps.
+The single Brief G session ran the clean tracked checkout at commit
+d3b189bafcfe47a4f0b4606394b575a5afa09259. Eve opened PR #4 in
+nhodges/run-receipts-demo-shop in one turn. The receipt records 39.126
+seconds, six model calls, 36,518 input tokens and 2,107 output tokens.
+The shop had one failing test at baseline and passed all five after
+the agent's edit. The staged PR changes only src/checkout.js.
 
-The receipt HTML, JSON and transcript are byte-for-byte copies of the
-generated artifacts. In timeline.txt, <attempt-directory> replaces the
-absolute host path to the per-attempt scratch directory, which held
-the disposable shop checkout, its separate Git directory and the
-runner's session response, logs and raw receipt copies.
-adapter-usage.jsonl contains the adapter's original per-call JSON
-lines, excluding the listener startup line.
+Before starting the session, the runner set the disposable checkout's
+package.json to mode 0600 and confirmed its bytes matched the baseline.
+The runner inherited its umask. An earlier preflight stopped on a
+readiness GET timeout before submitting any issue. Both setup records
+were retained locally. The runner then submitted the issue once.
 
-The turn finished after fixing the checkout bug and passing all five
-shop tests. No PR opened. The clone ran under umask 077 and checked out
-package.json as mode 0600. After the turn, stat and cmp confirmed that
-mode and that the bytes matched the baseline Git blob. The committed
-publisher requires mode 0644. The agent retried the refused publish
-once and hit the same mode check. No second session was started.
+From that submission through turn end, the operator ran no commands
+and took no action against Eve, the model, the shop or GitHub. The
+prestarted Python runner sent the issue, saved the response and then
+only read receipt JSON and checked the Eve process until it observed
+the completed turn. It launched no child commands during the turn.
+Server cleanup took place after completion. See timeline.txt for UTC
+timestamps and the transcript and receipt JSON for Eve's actions.
 
-PR #1 and #2 were closed as superseded. PR #3 was operator-assisted
-and remains open. The operator moved Eve-created empty directories
-out of the shop during that run. Its receipt is preserved in Git at
-a074661ad173e620be2b0bd3e1a447d68e5ab221 under docs/real-run/.
+The receipt HTML, JSON and transcript are byte-for-byte copies from
+Eve. The timeline is copied from the runner. No host scratch paths
+were masked in these artifacts. adapter-usage.jsonl preserves all six
+per-call adapter records in order, with the listener startup line
+omitted. Their token sums match the receipt.
+
+PRs #1 and #2 were closed as superseded. PR #3 was operator-assisted
+and was open at the start of this run. After PR #4 opened and the turn
+ended, PR #3 was closed with the comment "Superseded by #4." The prior
+hands-off run fixed the checkout bug and passed all five tests, but
+the publisher rejected its byte-identical mode 0600 package.json.
+That attempt's NOTE, timeline and receipt remain in Git at 7122a29.

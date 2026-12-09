@@ -1,8 +1,7 @@
-Commit d9a91dd8b6201c6f13b7da58ea4d772017b2bbe8
-Clean tracked checkout, clean baseline shop clone, mount smoke test passed.
-+ 2026-12-09T22:27:46Z curl -fsS --max-time 30 http://127.0.0.1:31436/eve/v1/session -H 'content-type: application/json' -d '{"message":"Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR."}'
-+ 2026-12-09T22:27:46Z python3 - <attempt-directory>/session.json 474363
-Observer reads .run-receipts/session_01M9EEPZ74XP7G7DM5045YQW7P.json once per second until it records a settled turn.
-2026-12-09T22:29:35.450547+00:00 Observed settled turn. Receipt endedAt=2026-12-09T22:29:34.491Z outcome=completed.
-+ 2026-12-09T22:29:35Z set +x
-Observation finished. Server cleanup follows outside the turn.
+Commit d3b189bafcfe47a4f0b4606394b575a5afa09259
+2026-12-09T22:41:23.838651+00:00 An earlier setup ended on a readiness GET timeout before any issue was submitted. The readiness loop now tolerates timeouts.
+2026-12-09T22:41:25.636337+00:00 Preflight: clean tracked source and clean shop baseline 71942396aaa8416c3086857671105250521ffe07. Set checkout package.json to 0600 before session start without changing umask. Baseline bytes identical. Sandbox mount, node and npm smoke checks passed.
+2026-12-09T22:41:29.708296+00:00 POST http://127.0.0.1:31446/eve/v1/session {"message": "Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR."} (single submission from prestarted Python runner)
+2026-12-09T22:41:29.747036+00:00 Same Python process observes new receipt JSON once per second and checks the Eve process. No child commands, further network requests, workspace mutations, or operator actions through turn end.
+2026-12-09T22:42:09.770813+00:00 Observed settled turn session_01M9EFG33TXW1CYSFA1TV094QE. Receipt endedAt=2026-12-09T22:42:08.876Z outcome=completed.
+2026-12-09T22:42:09.771125+00:00 Observer stopped. Cleanup of this runner's server processes follows.
