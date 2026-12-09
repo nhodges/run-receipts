@@ -12,17 +12,26 @@
     {
       "id": "atlas",
       "name": "Atlas",
-      "color": 0
+      "color": 0,
+      "models": [
+        "run-receipts-demo/scripted-coding-run"
+      ]
     },
     {
       "id": "reviewer",
       "name": "Reviewer",
-      "color": 1
+      "color": 1,
+      "models": [
+        "run-receipts-demo/scripted-reviewer"
+      ]
     },
     {
       "id": "docs",
       "name": "Docs",
-      "color": 2
+      "color": 2,
+      "models": [
+        "run-receipts-demo/scripted-docs"
+      ]
     }
   ],
   "lanes": [

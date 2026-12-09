@@ -39,7 +39,7 @@ export interface Chip {
   label: string;
   title?: string;
   href?: string;
-  /** For agent chips: the agent id, so the chip can carry the agent's colour. */
+  /** For agent chips: the referenced agent id. */
   agent?: string;
 }
 
@@ -68,7 +68,7 @@ export interface Entry {
   phase: string;
   /** On a fork row: lanes that branch off below it. */
   forks?: string[];
-  /** On a merge row: lanes that bend back into it. */
+  /** On a merge row: lanes that return on this row. */
   merges?: string[];
   /** Plain-text detail for tooltips and the transcript (e.g. the full command or error). */
   detail?: string;
@@ -77,8 +77,10 @@ export interface Entry {
 export interface Agent {
   id: string;
   name: string;
-  /** Palette slot, 0-based. Renderers map it to a colour. */
+  /** Legacy palette slot, retained in the receipt data. */
   color: number;
+  /** Model ids observed in this agent’s session, when recorded. */
+  models?: string[];
 }
 
 export interface Lane {

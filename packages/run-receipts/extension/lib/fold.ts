@@ -215,6 +215,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     const facts = factsBySession.get(sid) ?? [];
     const agent = ensureAgent(sid);
     const lane = laneOf(sid);
+    const sessionModels = new Set<string>();
     const sRank = sessionRank.get(sid) ?? 0;
     const pending = new Map<string, Pending>();
     const known = new Map<string, string>(); // path -> full content we have seen
@@ -281,7 +282,11 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           }
           break;
         case "model.started":
-          if (d.modelId) models.add(R(String(d.modelId)));
+          if (d.modelId) {
+            const model = R(String(d.modelId));
+            models.add(model);
+            sessionModels.add(model);
+          }
           break;
         case "usage.recorded": {
           const u = d.usage ?? {};
@@ -417,6 +422,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
       }
     }
     // A settled root turn means the run is over, even if a sub-agent never answered (its lane shows "No return recorded").
+    if (sessionModels.size) agents.find((a) => a.id === agent)!.models = [...sessionModels].sort();
     if (sid === rootId) working = openTurns > 0 || (pending.size > 0 && outcome === undefined);
     void turnCount;
     // Narration left over at the end of a lane becomes its own note.
