@@ -32,7 +32,7 @@ async function rootGuard(request: Request, sessionId: string | undefined, attach
 async function finalReceipt(attachSession: (id: string) => any, sessionId: string) {
   const cfg = extension.config;
   const streams = await collectSessions(sessionId, (id) => attachSession(id).stream({ follow: false }));
-  return foldReceipt(streams, { agentName: cfg.agentName, narration: cfg.narration });
+  return foldReceipt(streams, { agentName: cfg.agentName, narration: cfg.narration, timeScale: cfg.timeScale });
 }
 
 export default defineChannel({
@@ -55,7 +55,7 @@ export default defineChannel({
       const cfg = extension.config;
       const abort = new AbortController();
       request.signal?.addEventListener("abort", () => abort.abort(), { once: true });
-      const snapshots = liveReceipts(params.sessionId!, (id, signal) => attachSession(id).stream({ signal }), { agentName: cfg.agentName, narration: cfg.narration }, abort.signal);
+      const snapshots = liveReceipts(params.sessionId!, (id, signal) => attachSession(id).stream({ signal }), { agentName: cfg.agentName, narration: cfg.narration, timeScale: cfg.timeScale }, abort.signal);
       return new Response(snapshotBody(snapshots, abort), { headers: { "content-type": "application/x-ndjson; charset=utf-8", ...noStore } });
     }),
     // The finished, self-contained receipt (zero network) and its plain-text transcript.

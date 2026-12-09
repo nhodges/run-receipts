@@ -134,6 +134,12 @@ export interface FoldOptions {
   narration?: boolean;
   /** Mark the run as settled even if the stream is still open (end-of-run export). */
   final?: boolean;
+  /**
+   * Stretch elapsed time since the run's first event by this factor (60 turns a second into a minute).
+   * For demos and replays of scripted runs, where steps a second apart should read like real work.
+   * Leave unset for real runs: a receipt should show the times things happened.
+   */
+  timeScale?: number;
   /** Redact secrets that look like API keys / tokens from all text. Default true. */
   redact?: boolean;
 }

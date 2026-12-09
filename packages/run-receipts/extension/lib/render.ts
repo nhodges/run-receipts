@@ -6,34 +6,45 @@ export interface RenderOptions {
   locale?: string;
   /** Show the totals expanded (static receipt) or collapsed to the one-line summary (live view). Default true. */
   footOpen?: boolean;
+  /** Header status override. The live view passes what it is showing right now ("Working" or the visible count). */
+  status?: { text: string; working: boolean };
 }
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]!);
 
 const COL = 14; // px between lane columns
-const X0 = 7; // x of the main rail
-const DOT_Y = 19; // y of a row's dot (centre of its first text line)
-const BEND = 16; // vertical room a fork/merge curve takes
+const X0 = 4; // x of the main rail
+const DOT_Y = 18; // y of a row's dot (centre of its first text line)
+const MIN_LANES = 3; // lanes the gutter always has room for, so text never shifts sideways when a fork arrives
+const GUTTER_PAD = 7; // room right of the last lane
+const PEEL_IN = 7; // a fork curve leaves the parent this far above the fork row's bottom edge (a short shared stem below the dot)
+const PEEL_OUT = 9; // ...and is vertical in its own lane this far into the next row. A merge mirrors both.
 const PALETTE = 6;
 
 export const laneColor = (slot: number) => `var(--a${((slot % PALETTE) + PALETTE) % PALETTE})`;
 
+/** Width of the rail gutter for a number of lanes; never narrower than three lanes. */
+export const gutterWidthFor = (cols: number) => X0 + (Math.max(cols, MIN_LANES) - 1) * COL + GUTTER_PAD;
+
 const ICONS: Record<string, string> = {
-  file: '<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>',
+  file: '<path d="M5 1.75h4.25L12.5 5v8a1.25 1.25 0 0 1-1.25 1.25h-6.5A1.25 1.25 0 0 1 3.5 13V3A1.25 1.25 0 0 1 4.75 1.75z"/><path d="M9 2v2.25a1 1 0 0 0 1 1h2.25"/>',
   cmd: '<path d="M2.5 4.5l3 3-3 3"/><path d="M7.5 11h6"/>',
   tool: '<circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/>',
   pr: '<circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><circle cx="12" cy="12.5" r="1.6"/><path d="M4 5.1v5.8M12 10.9V6.5a2 2 0 0 0-2-2H7.5"/><path d="M9 3l-1.5 1.5L9 6"/>',
   link: '<path d="M6.5 9.5l3-3"/><path d="M7 4.5l1-1a2.6 2.6 0 0 1 3.7 3.7l-1 1M9 11.5l-1 1a2.6 2.6 0 0 1-3.7-3.7l1-1"/>',
   query: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',
-  agent: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c.6-2.8 2.6-4.3 5-4.3s4.4 1.5 5 4.3"/>',
 };
+
+// The GitHub mark, used only for chips whose link points at github.com.
+const GITHUB_MARK = '<svg class="solid" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
 
 const KIND_LABEL: Record<string, string> = {
   read: "Read", search: "Search", edit: "Edit", tool: "Tool", test: "Test", fork: "Hand-off", merge: "Merge",
   note: "Note", ask: "Question", message: "Message", done: "Done", error: "Error", open: "Open lane",
 };
 
+/** A time of day at minute resolution ("9:15 AM"). Rows never show seconds; `withSeconds` is for the totals. */
 export function formatTime(at: string | undefined, opts: RenderOptions = {}, withSeconds = false): string {
   if (!at) return "";
   const d = new Date(at);
@@ -57,6 +68,35 @@ export function formatDuration(msTotal: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+/**
+ * The 3×3 cell pattern of an agent's mark, row by row. Derived only from the agent's name, so the same
+ * agent gets the same mark in every receipt; always between four and six cells are lit.
+ */
+export function glyphCells(name: string): boolean[] {
+  let h = 2166136261;
+  for (const ch of name) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d) >>> 0;
+  h ^= h >>> 12;
+  let bits = h & 511;
+  const seed = h >>> 9;
+  const lit = () => bits.toString(2).replace(/0/g, "").length;
+  for (let i = 0; lit() < 4; i++) bits |= 1 << ((seed + i * 5) % 9);
+  for (let i = 0; lit() > 6; i++) bits &= ~(1 << ((seed + i * 7) % 9));
+  return Array.from({ length: 9 }, (_, i) => Boolean(bits & (1 << i)));
+}
+
+/** An agent's mark: a bare 12×12 dot matrix in the agent's colour. */
+export function glyphSvg(name: string, color: string): string {
+  const cells = glyphCells(name)
+    .map((on, i) => (on ? `<rect x="${(i % 3) * 4.4}" y="${Math.floor(i / 3) * 4.4}" width="3.2" height="3.2" rx=".4"/>` : ""))
+    .join("");
+  return `<svg class="rr-mark" style="--c:${color}" viewBox="0 0 12 12" aria-hidden="true">${cells}</svg>`;
+}
+
 function quoteHtml(text: string): string {
   // Escape first, then decorate: @mentions and `code` only.
   return esc(text)
@@ -74,26 +114,40 @@ function safeHref(href: string | undefined): string | undefined {
   }
 }
 
+const isGithub = (href: string | undefined) => {
+  try {
+    return href ? new URL(href).hostname === "github.com" : false;
+  } catch {
+    return false;
+  }
+};
+
 function chipHtml(c: Chip, receipt: Receipt): string {
-  const icon = `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[c.kind] ?? ICONS.tool}</svg>`;
-  const agent = c.agent ? receipt.agents.find((a) => a.id === c.agent) : undefined;
-  const style = agent ? ` style="--c:${laneColor(agent.color)}"` : "";
-  const title = c.title ? ` title="${esc(c.title)}"` : "";
   const href = safeHref(c.href);
+  const agent = c.agent ? receipt.agents.find((a) => a.id === c.agent) : undefined;
+  // Agent chips carry the agent's own mark; a service icon appears only when the link names the service.
+  const icon = c.kind === "agent"
+    ? (agent ? glyphSvg(agent.name, laneColor(agent.color)) : "")
+    : c.kind === "pr" && isGithub(href)
+      ? GITHUB_MARK
+      : `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[c.kind] ?? ICONS.tool}</svg>`;
+  const title = c.title ? ` title="${esc(c.title)}"` : "";
   const body = `${icon}<span>${esc(c.label)}</span>`;
   return href
-    ? `<a class="rr-chip k-${esc(c.kind)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title}${style}>${body}</a>`
-    : `<span class="rr-chip k-${esc(c.kind)}"${title}${style}>${body}</span>`;
+    ? `<a class="rr-chip k-${esc(c.kind)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title}>${body}</a>`
+    : `<span class="rr-chip k-${esc(c.kind)}"${title}>${body}</span>`;
 }
 
-interface LaneSpan {
+interface LaneGeo {
   id: string;
   col: number;
   parentCol: number;
-  color: string;
-  start: number; // row index the lane begins on (fork row for children)
-  end: number; // row index it ends on (merge/open row), or Infinity when still open
-  merged: boolean;
+  /** Row index of the fork row (-1 for the main lane). */
+  fork: number;
+  /** Row indices of this lane's own rows, in order. */
+  dots: number[];
+  /** Row index of the row the lane merges into, or -1. */
+  merge: number;
 }
 
 type Item = { type: "phase"; phase: string } | { type: "entry"; entry: Entry };
@@ -112,179 +166,175 @@ export function itemsOf(receipt: Receipt): Item[] {
   return items;
 }
 
-/** Lane columns and spans over the item list. */
-export function layoutLanes(receipt: Receipt, items: Item[]): { spans: LaneSpan[]; cols: number } {
-  const colorOf = (agentId: string) => laneColor(receipt.agents.find((a) => a.id === agentId)?.color ?? 0);
+/** Lane columns and each lane's fork row, own rows and merge row over the item list. */
+export function layoutLanes(receipt: Receipt, items: Item[]): { lanes: LaneGeo[]; cols: number } {
   const idx = (pred: (e: Entry) => boolean) => items.findIndex((it) => it.type === "entry" && pred(it.entry));
-  const lastIdx = (pred: (e: Entry) => boolean) => {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i]!;
-      if (it.type === "entry" && pred(it.entry)) return i;
-    }
-    return -1;
-  };
-  const firstMain = idx(() => true);
-  const lastMain = lastIdx((e) => e.lane === "main");
-  const main: LaneSpan = {
-    id: "main", col: 0, parentCol: 0, color: colorOf(receipt.agents[0]?.id ?? ""),
-    start: firstMain, end: receipt.working ? Infinity : Math.max(lastMain, lastIdx(() => true)), merged: false,
-  };
-  const spans: LaneSpan[] = [main];
+  const rowsOf = (lane: string) => items.flatMap((it, i) => (it.type === "entry" && it.entry.lane === lane ? [i] : []));
+  const lanes: LaneGeo[] = [{ id: "main", col: 0, parentCol: 0, fork: -1, dots: rowsOf("main"), merge: -1 }];
   const occupied: Array<[number, number, number]> = []; // [col, start, end]
   let cols = 1;
   for (const l of receipt.lanes) {
-    const start = idx((e) => e.id === l.forkEntry);
-    if (start < 0) continue;
-    const mergeAt = l.mergeEntry ? idx((e) => e.id === l.mergeEntry) : -1;
-    const openAt = idx((e) => e.kind === "open" && e.lane === l.id);
-    const end = mergeAt >= 0 ? mergeAt : openAt >= 0 ? openAt : receipt.working ? Infinity : Math.max(start + 1, lastIdx((e) => e.lane === l.id));
+    const fork = idx((e) => e.id === l.forkEntry);
+    if (fork < 0) continue;
+    const merge = l.mergeEntry ? idx((e) => e.id === l.mergeEntry) : -1;
+    const dots = rowsOf(l.id).filter((i) => i > fork && (merge < 0 || i < merge));
+    const end = merge >= 0 ? merge : receipt.working ? Infinity : Math.max(fork + 1, dots[dots.length - 1] ?? 0);
     let col = 1;
-    while (occupied.some(([c, s, e]) => c === col && !(end < s || start > e))) col++;
-    occupied.push([col, start, end]);
+    while (occupied.some(([c, s, e]) => c === col && !(end < s || fork > e))) col++;
+    occupied.push([col, fork, end]);
     cols = Math.max(cols, col + 1);
-    const parent = spans.find((s) => s.id === l.parent) ?? main;
-    spans.push({ id: l.id, col, parentCol: parent.col, color: colorOf(l.agent), start, end, merged: mergeAt >= 0 });
+    const parent = lanes.find((s) => s.id === l.parent) ?? lanes[0]!;
+    lanes.push({ id: l.id, col, parentCol: parent.col, fork, dots, merge });
   }
-  return { spans, cols };
+  return { lanes, cols };
 }
 
 const xOf = (col: number) => X0 + col * COL;
+const n = (v: number) => String(Math.round(v * 100) / 100);
 
-/** SVG for one row's slice of the rail. Lines use % heights so rows can grow freely. */
-function gutterSvg(i: number, item: Item, spans: LaneSpan[], isNew: boolean): string {
-  const parts: string[] = [];
-  const isEntry = item.type === "entry";
-  const entry = isEntry ? item.entry : undefined;
-  const nu = isNew ? " seg-new" : "";
-  const line = (x: number, y1: number | string, y2: number | string, color: string, cls = "") =>
-    `<line class="rail ${cls}" x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="${color}"/>`;
-  for (const s of spans) {
-    if (s.start < 0) continue;
-    const x = xOf(s.col);
-    const px = xOf(s.parentCol);
-    const mine = entry && (entry.lane === s.id) && s.id !== "main";
-    if (s.id === "main") {
-      if (i < s.start || i > s.end) continue;
-      const hasAbove = i > s.start;
-      const hasBelow = i < s.end;
-      if (!isEntry) {
-        if (hasAbove || hasBelow) parts.push(line(x, 0, "100%", s.color));
-        continue;
-      }
-      const y = entry!.lane === "main" ? DOT_Y : undefined;
-      if (y === undefined) {
-        parts.push(line(x, 0, "100%", s.color));
-      } else {
-        if (hasAbove) parts.push(line(x, 0, y, s.color, nu.trim()));
-        if (hasBelow) parts.push(line(x, y, "100%", s.color, s.end === Infinity && i === lastEntryIndex(spans) ? "dash" : ""));
-      }
-      continue;
-    }
-    // Sub-agent lane.
-    if (i < s.start || i > s.end) continue;
-    if (i === s.start) {
-      // Fork: bend out of the parent's dot, then run straight down.
-      const bend = BEND - 4 + Math.min(3, s.col - s.parentCol) * 4;
-      parts.push(`<path class="rail ${nu.trim()}" d="M${px} ${DOT_Y + 3} C ${px} ${DOT_Y + 3 + bend * 0.75}, ${x} ${DOT_Y + 3 + bend * 0.25}, ${x} ${DOT_Y + 3 + bend}" stroke="${s.color}"/>`);
-      if (s.end > i) parts.push(line(x, DOT_Y + 3 + bend, "100%", s.color));
-      continue;
-    }
-    if (i === s.end && s.merged) {
-      // Merge: bend back into the parent's dot on this row.
-      parts.push(`<path class="rail ${nu.trim()}" d="M${x} 0 C ${x} ${(DOT_Y - 3) * 0.6}, ${px} ${(DOT_Y - 3) * 0.4}, ${px} ${DOT_Y - 3}" stroke="${s.color}"/>`);
-      continue;
-    }
-    if (mine) {
-      parts.push(line(x, 0, DOT_Y, s.color, nu.trim()));
-      if (i < s.end) parts.push(line(x, DOT_Y, "100%", s.color));
-    } else {
-      parts.push(line(x, 0, "100%", s.color));
-    }
-  }
-  // Dot last so it sits on top of the lines.
-  if (entry) {
-    const s = spans.find((sp) => sp.id === entry.lane) ?? spans[0]!;
-    const x = xOf(s.col);
-    const fill = entry.status === "failed" ? "var(--fail)" : entry.status === "warning" && entry.kind !== "open" ? "var(--warn)" : s.color;
-    if (entry.kind === "open") {
-      parts.push(`<circle cx="${x}" cy="${DOT_Y}" r="4" fill="var(--card)" stroke="${s.color}" stroke-width="1.75" stroke-dasharray="2 2"/>`);
-    } else if (entry.status === "running") {
-      parts.push(`<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.5" stroke="${s.color}"/><circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="${s.color}"/><circle cx="${x}" cy="${DOT_Y}" r="1.6" fill="var(--card)"/>`);
-    } else if (entry.kind === "ask") {
-      parts.push(`<circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="var(--card)" stroke="${fill}" stroke-width="2"/>`);
-    } else {
-      parts.push(`<circle class="rr-dot" cx="${x}" cy="${DOT_Y}" r="4" fill="${fill}"/>`);
-    }
-    if (isNew) parts.push(`<circle class="rr-spark" cx="${x}" cy="${DOT_Y}" r="3.5" fill="none" stroke="${s.color}" stroke-width="1.5"/>`);
-  }
-  return `<svg aria-hidden="true" focusable="false">${parts.join("")}</svg>`;
+/** A fork curve from the parent lane (px) out to a lane (x), as offsets below its start; a merge is its mirror. */
+function peel(px: number, x: number): Array<[number, number]> {
+  const dx = x - px;
+  return [[px, 0], [px, 7], [px + dx * 0.25, 7.5], [px + dx * 0.5, 9.5], [px + dx * 0.75, 11.5], [x, 11], [x, PEEL_IN + PEEL_OUT]];
 }
 
-let _lastEntry = -1;
-const lastEntryIndex = (_s: LaneSpan[]) => _lastEntry;
+/**
+ * The rail, one SVG fragment list per row. Lanes are drawn dot to dot and stop at their latest dot.
+ * Every piece is tagged with the row whose arrival created it (`data-seg`), so the live view can draw
+ * exactly the new stretch of rail. Vertical lines use % heights so rows can grow freely.
+ */
+function railPieces(items: Item[], keys: string[], lanes: LaneGeo[]): string[][] {
+  const rows: string[][] = items.map(() => []);
+  const attrs = (owner: string) => `class="rail" data-seg="${esc(owner)}"`;
+  // A vertical piece from `top` to the row's bottom edge, minus `cut` px (nested SVG: % lengths cannot be offset).
+  const vline = (x: number, top: number, bottom: number | "100%", owner: string, cut = 0) =>
+    cut
+      ? `<svg y="${-cut}"><line ${attrs(owner)} x1="${x}" x2="${x}" y1="${top + cut}" y2="100%"/></svg>`
+      : `<line ${attrs(owner)} x1="${x}" x2="${x}" y1="${top}" y2="${bottom}"/>`;
+  for (const lane of lanes) {
+    if (!lane.dots.length) continue; // nothing recorded in the lane yet: no rail
+    const x = xOf(lane.col);
+    const px = xOf(lane.parentCol);
+    type Anchor = { i: number; t: "fork" | "dot" | "merge" };
+    const anchors: Anchor[] = [
+      ...(lane.fork >= 0 ? [{ i: lane.fork, t: "fork" as const }] : []),
+      ...lane.dots.map((i) => ({ i, t: "dot" as const })),
+      ...(lane.merge >= 0 ? [{ i: lane.merge, t: "merge" as const }] : []),
+    ];
+    for (let k = 1; k < anchors.length; k++) {
+      const a = anchors[k - 1]!;
+      const b = anchors[k]!;
+      const owner = keys[b.i]!;
+      if (a.t === "fork") {
+        // A short stem below the fork dot, then the branch peels off across the row boundary.
+        const p = peel(px, x).map(([cx, cy]) => `${n(cx)} ${n(cy - PEEL_IN)}`);
+        rows[a.i]!.push(vline(px, DOT_Y, "100%", owner, PEEL_IN));
+        rows[a.i]!.push(`<svg y="100%"><path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]} C${p[4]} ${p[5]} ${p[6]}"/></svg>`);
+      }
+      const from = a.t === "fork" ? a.i + 1 : a.i;
+      const to = b.t === "merge" ? b.i - 1 : b.i;
+      for (let r = from; r <= to; r++) {
+        const top = r === a.i ? DOT_Y : a.t === "fork" && r === a.i + 1 ? PEEL_OUT : 0;
+        if (r === b.i) rows[r]!.push(vline(x, top, DOT_Y, owner));
+        else if (b.t === "merge" && r === b.i - 1) rows[r]!.push(vline(x, top, "100%", owner, PEEL_OUT));
+        else rows[r]!.push(vline(x, top, "100%", owner));
+      }
+      if (b.t === "merge") {
+        // Mirror of the fork: the lane stays vertical, then curves into the parent just above the merge dot.
+        const p = peel(px, x).map(([cx, cy]) => `${n(cx)} ${n(PEEL_IN - cy)}`).reverse();
+        rows[b.i]!.push(`<path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]} C${p[4]} ${p[5]} ${p[6]}"/>`);
+        rows[b.i]!.push(vline(px, PEEL_IN, DOT_Y, owner));
+      }
+    }
+  }
+  return rows;
+}
 
-export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, withSeconds: boolean, prevTime?: string): string {
+function dotSvg(entry: Entry, lanes: LaneGeo[]): string {
+  const lane = lanes.find((l) => l.id === entry.lane) ?? lanes[0]!;
+  const x = xOf(lane.col);
+  if (entry.kind === "open") return `<circle class="rr-dot open" cx="${x}" cy="${DOT_Y}" r="3.5"/>`;
+  const tone = entry.status === "failed" ? "fail" : entry.status === "warning" ? "warn" : "ok";
+  // The halo is always there; CSS shows it only while the row is new or running.
+  return `<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.5"/><circle class="rr-dot ${tone}${entry.kind === "ask" ? " ask" : ""}" cx="${x}" cy="${DOT_Y}" r="4"/>`;
+}
+
+export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions): string {
   const agent = receipt.agents.find((a) => a.id === e.agent) ?? receipt.agents[0]!;
-  const color = laneColor(agent?.color ?? 0);
   const name = agent?.name ?? "Agent";
+  const mark = glyphSvg(name, laneColor(agent?.color ?? 0));
   const bits: string[] = [];
   bits.push(`<span class="rr-sr">${esc(KIND_LABEL[e.kind] ?? "Entry")}: </span>`);
+  const showDetail = e.detail && (e.status === "failed" || e.status === "warning");
   if (e.kind === "open") {
-    bits.push(`<span class="rr-mark" style="--c:${color}" aria-hidden="true">${esc(name[0] ?? "?")}</span><b class="rr-agent">${esc(name)}</b> <span class="rr-act">· No return recorded</span>`);
+    bits.push(`${mark}<b class="rr-agent">${esc(name)}</b> <span class="rr-act">· No return recorded</span>`);
   } else {
-    bits.push(`<span class="rr-mark" style="--c:${color}" aria-hidden="true">${esc(name[0] ?? "?")}</span><b class="rr-agent">${esc(name)}</b>`);
+    bits.push(`${mark}<b class="rr-agent">${esc(name)}</b>`);
     if (e.action) bits.push(` <span class="rr-act">${esc(e.action)}</span>`);
     for (const c of e.chips) bits.push(" " + chipHtml(c, receipt));
     if (e.diff && (e.diff.added || e.diff.removed)) {
       bits.push(` <span class="rr-diff" aria-label="${e.diff.added} lines added, ${e.diff.removed} removed">${e.diff.added ? `<ins>+${e.diff.added}</ins>` : ""}${e.diff.removed ? `<del>−${e.diff.removed}</del>` : ""}</span>`);
     }
-    if (e.badge) bits.push(` <span class="rr-badge ${esc(e.badge.tone)}">${esc(e.badge.text)}</span>`);
+    const badge = e.badge ? `<span class="rr-badge ${esc(e.badge.tone)}">${esc(e.badge.text)}</span>` : "";
+    if (showDetail) {
+      // The badge is the disclosure: the row stays one line until the reader opens the details.
+      const what = e.kind === "test" ? "Failing tests" : "Error";
+      const tone = e.status === "failed" ? "fail" : "warn";
+      bits.push(` <details class="rr-more"><summary title="${what}">${badge || `<span class="rr-badge ${tone}">${what}</span>`}<span class="rr-sr"> ${what}</span></summary><pre>${esc(e.detail!)}</pre></details>`);
+    } else if (badge) bits.push(` ${badge}`);
   }
-  const showDetail = e.detail && (e.status === "failed" || e.status === "warning");
   const title = e.detail && !showDetail ? ` title="${esc(e.detail)}"` : "";
-  const more = showDetail ? `<details class="rr-more"><summary>${e.kind === "test" ? "Failing tests" : "Error"}</summary><pre>${esc(e.detail!)}</pre></details>` : "";
   const note = !e.quote ? "" : e.quoteStyle === "aside" ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>` : `<blockquote class="rr-note">${quoteHtml(e.quote)}</blockquote>`;
-  const shown = formatTime(e.at, opts, withSeconds);
-  const time = e.at ? `<time datetime="${esc(e.at)}"${shown === prevTime ? ' class="same"' : ""}>${esc(shown)}</time>` : "<span></span>";
-  return `<div class="rr-main"><p class="rr-line"${title}>${bits.join("")}</p>${note}${more}</div>${time}`;
+  const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, opts))}</time>` : "<span></span>";
+  return `<div class="rr-main"><div class="rr-line"${title}>${bits.join("")}</div>${note}</div>${time}`;
+}
+
+export interface RowPart {
+  key: string;
+  cls: string;
+  /** Entry id for an entry row; undefined for a phase heading. */
+  entry?: string;
+  /** The rail cell. Changes when rows arrive below; the live view patches it on its own. */
+  gutter: string;
+  /** Everything right of the rail. */
+  main: string;
+  /** gutter + main. */
+  html: string;
 }
 
 export interface BodyParts {
   head: string;
-  rows: Array<{ key: string; html: string; cls: string; style: string }>;
+  rows: RowPart[];
   gutterWidth: number;
   foot: string;
   count: string;
 }
 
+/** "1 event", "12 events". */
+export const countLabel = (events: number) => `${events} event${events === 1 ? "" : "s"}`;
+
 /** Render a receipt into keyed parts; the static page joins them, the live view patches them. */
-export function renderParts(receipt: Receipt, opts: RenderOptions = {}, newKeys: Set<string> = new Set()): BodyParts {
+export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyParts {
   const items = itemsOf(receipt);
-  const { spans, cols } = layoutLanes(receipt, items);
-  _lastEntry = items.length - 1;
-  const withSeconds = receipt.totals.durationMs < 30 * 60_000;
-  const gutterWidth = X0 * 2 + (cols - 1) * COL;
-  let prevTime: string | undefined;
-  const rows = items.map((it, i) => {
-    const key = it.type === "phase" ? `phase:${it.phase}:${i}` : it.entry.id;
-    const isNew = newKeys.has(key);
-    const svg = gutterSvg(i, it, spans, isNew);
+  const { lanes, cols } = layoutLanes(receipt, items);
+  const keys = items.map((it, i) => (it.type === "phase" ? `phase:${it.phase}:${i}` : it.entry.id));
+  const rail = railPieces(items, keys, lanes);
+  const rows = items.map((it, i): RowPart => {
+    const key = keys[i]!;
+    const dot = it.type === "entry" ? dotSvg(it.entry, lanes) : "";
+    const gutter = `<div class="rr-gutter"><svg aria-hidden="true" focusable="false">${rail[i]!.join("")}${dot}</svg></div>`;
     if (it.type === "phase") {
-      return { key, cls: "rr-phase", style: "", html: `<div class="rr-gutter">${svg}</div><h2>${esc(it.phase)}</h2>` };
+      const main = `<h2>${esc(it.phase)}</h2>`;
+      return { key, cls: "rr-phase", gutter, main, html: gutter + main };
     }
     const e = it.entry;
-    const html = entryHtml(e, receipt, opts, withSeconds, prevTime);
-    prevTime = formatTime(e.at, opts, withSeconds);
-    return {
-      key,
-      cls: `rr-row k-${e.kind} s-${e.status}`,
-      style: "",
-      html: `<div class="rr-gutter">${svg}</div>${html}`,
-    };
+    const main = entryHtml(e, receipt, opts);
+    return { key, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, gutter, main, html: gutter + main };
   });
-  const count = receipt.working ? "Working" : `${receipt.totals.events} event${receipt.totals.events === 1 ? "" : "s"}`;
-  const head = `<header class="rr-head"><h1>${esc(receipt.title)}</h1><span class="rr-task" title="${esc(receipt.task)}">${esc(receipt.task)}</span><span class="rr-count${receipt.working ? " is-working" : ""}" role="status" aria-live="polite">${esc(count)}</span></header>`;
-  return { head, rows, gutterWidth, foot: footHtml(receipt, opts), count };
+  const working = opts.status?.working ?? receipt.working;
+  const count = opts.status?.text ?? (receipt.working ? "Working" : countLabel(receipt.totals.events));
+  const head = `<header class="rr-head"><h1>${esc(receipt.title)}</h1><span class="rr-task" title="${esc(receipt.task)}">${esc(receipt.task)}</span><span class="rr-count${working ? " is-working" : ""}" role="status" aria-live="polite">${esc(count)}</span></header>`;
+  return { head, rows, gutterWidth: gutterWidthFor(cols), foot: footHtml(receipt, opts), count };
 }
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);

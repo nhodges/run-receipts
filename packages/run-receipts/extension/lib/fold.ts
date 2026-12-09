@@ -144,6 +144,7 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
 
   const factsBySession = new Map<string, Fact[]>();
   for (const s of streams) factsBySession.set(s.sessionId, [...(factsBySession.get(s.sessionId) ?? []), ...factsOf(s)]);
+  stretchTimes(factsBySession, options.timeScale);
 
   // Find the root: a session whose session.started has no parent, else the first stream.
   const parentOf = new Map<string, { sessionId: string; callId: string }>();
@@ -454,6 +455,25 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     }
   }
 
+  // Sub-agents of one hand-off that come back together share one merge row, mirroring the shared fork row.
+  for (let i = 1; i < drafts.length; i++) {
+    const a = drafts[i - 1]!;
+    const b = drafts[i]!;
+    if (a.kind !== "merge" || b.kind !== "merge" || a.status !== "done" || b.status !== "done") continue;
+    const forkOf = (d: Draft) => lanes.get(d.merges?.[0] ?? "")?.forkEntry;
+    if (!forkOf(a) || forkOf(a) !== forkOf(b)) continue;
+    a.chips.push(...b.chips);
+    a.merges = [...(a.merges ?? []), ...(b.merges ?? [])];
+    a.quote = [a.quote, b.quote].filter(Boolean).join("\n") || undefined;
+    a.action = "got the results from";
+    for (const id of b.merges ?? []) {
+      const l = lanes.get(id);
+      if (l) l.mergeEntry = a.id;
+    }
+    drafts.splice(i, 1);
+    i--;
+  }
+
   // Unreturned lanes: a closing marker row in the lane.
   for (const l of lanes.values()) {
     if (l.returned) continue;
@@ -527,6 +547,15 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
     entries,
     totals,
   };
+}
+
+/** Stretch every fact's time away from the run's first event (FoldOptions.timeScale). */
+function stretchTimes(bySession: Map<string, Fact[]>, scale: number | undefined): void {
+  if (!scale || scale === 1 || !Number.isFinite(scale) || scale < 0) return;
+  let t0 = Infinity;
+  for (const facts of bySession.values()) for (const f of facts) if (ms(f.at)) t0 = Math.min(t0, ms(f.at));
+  if (!Number.isFinite(t0)) return;
+  for (const facts of bySession.values()) for (const f of facts) if (ms(f.at)) f.at = new Date(t0 + (ms(f.at) - t0) * scale).toISOString();
 }
 
 type Described = Pick<Entry, "kind" | "action" | "chips" | "detail"> & { _phaseHint?: string };

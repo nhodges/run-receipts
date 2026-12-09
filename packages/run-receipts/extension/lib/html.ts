@@ -25,7 +25,7 @@ replay.addEventListener('click',function(){
   var i=0,n=0;count.textContent='Working';count.classList.add('is-working');
   (function next(){
     if(i>=rows.length){count.textContent=final;count.classList.remove('is-working');return;}
-    var r=rows[i++];r.hidden=false;if(!reduce){r.classList.add('enter');}
+    var r=rows[i++];r.hidden=false;if(!reduce){r.classList.add('enter');setTimeout(function(){r.classList.remove('enter');},700);}
     if(r.classList.contains('rr-row')){n++;}
     if(body.scrollHeight>body.clientHeight){body.scrollTop=body.scrollHeight;}
     timer=setTimeout(next,reduce?0:(r.classList.contains('rr-phase')?180:520));

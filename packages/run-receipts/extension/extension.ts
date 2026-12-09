@@ -19,5 +19,7 @@ export default defineExtension({
     agentName: z.string().optional(),
     /** Show narration ("Reading the code first.") as quoted notes. */
     narration: z.boolean().default(true),
+    /** Demo/replay only: stretch elapsed time by this factor so a scripted run reads at minute pace. Unset for real runs. */
+    timeScale: z.number().positive().optional(),
   }),
 });

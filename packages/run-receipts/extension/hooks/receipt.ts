@@ -25,7 +25,7 @@ export default defineHook({
         // Sub-agent sessions are written as part of their parent's receipt.
         if (await isSubSession(open, ctx.session.id)) return;
         const streams = await collectSessions(ctx.session.id, open);
-        const receipt = foldReceipt(streams, { final: true, agentName: cfg.agentName, narration: cfg.narration });
+        const receipt = foldReceipt(streams, { final: true, agentName: cfg.agentName, narration: cfg.narration, timeScale: cfg.timeScale });
         const dir = resolve(process.cwd(), cfg.dir);
         await mkdir(dir, { recursive: true });
         const sid = ctx.session.id;

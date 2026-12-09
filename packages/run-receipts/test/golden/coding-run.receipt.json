@@ -33,7 +33,7 @@
       "forkEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:fork:ask-reviewer",
       "returned": true,
       "task": "You are the subagent \"reviewer\". Description: Reviews money-handling code for correctness risks. The caller delegated the following task to…",
-      "mergeEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-reviewer"
+      "mergeEntry": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-docs"
     },
     {
       "id": "session_01M9B96RNMDEBT8BNJSZBTD59F",
@@ -274,41 +274,25 @@
       "phase": "Build",
       "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-docs",
       "kind": "merge",
-      "action": "got the result from",
+      "action": "got the results from",
       "chips": [
         {
           "kind": "agent",
           "label": "Docs",
           "agent": "docs"
-        }
-      ],
-      "quote": "README now documents cents math and the tax-inclusive mode.",
-      "quoteStyle": "aside",
-      "status": "done",
-      "at": "2026-12-08T16:53:49.586Z",
-      "merges": [
-        "session_01M9B96RNMDEBT8BNJSZBTD59F"
-      ]
-    },
-    {
-      "lane": "main",
-      "agent": "atlas",
-      "phase": "Build",
-      "id": "session_01M9B96RFFGP9K53JGAQJ54R50:merge:ask-reviewer",
-      "kind": "merge",
-      "action": "got the result from",
-      "chips": [
+        },
         {
           "kind": "agent",
           "label": "Reviewer",
           "agent": "reviewer"
         }
       ],
-      "quote": "One risk outside invoice.js: formatAmount uses parseFloat; display-only today.",
+      "quote": "README now documents cents math and the tax-inclusive mode.\nOne risk outside invoice.js: formatAmount uses parseFloat; display-only today.",
       "quoteStyle": "aside",
       "status": "done",
-      "at": "2026-12-08T16:53:49.589Z",
+      "at": "2026-12-08T16:53:49.586Z",
       "merges": [
+        "session_01M9B96RNMDEBT8BNJSZBTD59F",
         "session_01M9B96RNMDEBT8BNJSZBTD59E"
       ]
     },
@@ -415,7 +399,7 @@
     }
   ],
   "totals": {
-    "events": 18,
+    "events": 17,
     "failed": 1,
     "warnings": 0,
     "added": 23,

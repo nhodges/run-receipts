@@ -4,7 +4,6 @@ import { formatDuration, formatTime, type RenderOptions } from "./render.ts";
 /** Plain-text transcript: the same receipt, readable in a terminal, a PR comment or a chat thread. */
 export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
   const out: string[] = [];
-  const withSeconds = r.totals.durationMs < 30 * 60_000;
   const agentName = (id: string) => r.agents.find((a) => a.id === id)?.name ?? id;
   const laneDepth = new Map<string, number>([["main", 0]]);
   for (const l of r.lanes) laneDepth.set(l.id, (laneDepth.get(l.parent) ?? 0) + 1);
@@ -21,7 +20,8 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
     const rail = depth === 0
       ? e.kind === "fork" ? "├┐" : e.kind === "merge" ? "├┘" : "│ "
       : "│" + " │".repeat(depth - 1) + (e.kind === "open" ? "○" : "●");
-    const time = formatTime(e.at, opts, withSeconds).padStart(withSeconds ? 11 : 8);
+    // Minute resolution on every row, like the rendered receipt.
+    const time = formatTime(e.at, opts).padStart(8);
     const mark = e.status === "failed" ? "✗" : e.status === "warning" ? "!" : e.status === "running" ? "…" : "·";
     const chips = e.chips.map((c) => (c.kind === "cmd" ? `\`${c.label}\`` : c.href ? `${c.label} <${c.href}>` : `[${c.label}]`)).join(" ");
     const diff = e.diff ? ` +${e.diff.added} -${e.diff.removed}` : "";

@@ -82,16 +82,45 @@ test("parallel sub-agent calls fork from one row and merge back where their resu
   assert.deepEqual(fork.forks, ["s_a", "s_b"]);
   assert.equal(fork.action, "split the work between");
   assert.deepEqual(fork.chips.map((c) => c.label), ["Billing", "Docs"]);
+  // results that come back together share one merge row, like the hand-off shares one fork row
   const merges = r.entries.filter((e) => e.kind === "merge");
-  assert.deepEqual(merges.map((m) => m.merges), [["s_a"], ["s_b"]]);
-  // fork comes first, each lane's rows sit between the fork and that lane's merge
+  assert.deepEqual(merges.map((m) => m.merges), [["s_a", "s_b"]]);
+  assert.equal(merges[0]!.action, "got the results from");
+  assert.deepEqual(merges[0]!.chips.map((c) => c.label), ["Billing", "Docs"]);
+  assert.equal(merges[0]!.quote, "audit done\ndocs updated");
+  assert.ok(r.lanes.every((l) => l.mergeEntry === merges[0]!.id));
+  // fork comes first, each lane's rows sit between the fork and the merge
   const idx = (pred: (e: any) => boolean) => r.entries.findIndex(pred);
   assert.ok(idx((e) => e.kind === "fork") < idx((e) => e.lane === "s_a"));
-  assert.ok(idx((e) => e.lane === "s_a") < idx((e) => e.kind === "merge" && e.merges?.[0] === "s_a"));
-  assert.ok(idx((e) => e.lane === "s_b") < idx((e) => e.kind === "merge" && e.merges?.[0] === "s_b"));
+  assert.ok(idx((e) => e.lane === "s_a") < idx((e) => e.kind === "merge"));
+  assert.ok(idx((e) => e.lane === "s_b") < idx((e) => e.kind === "merge"));
   assert.ok(r.lanes.every((l) => l.returned));
   assert.equal(kinds.filter((k) => k.startsWith("open")).length, 0);
   assert.equal(r.agents.map((a) => a.name).join(","), "Builder,Billing,Docs");
+});
+
+test("results that return at different points keep their own merge rows", () => {
+  const [root, a, b] = forkFixture({ a: true, b: true });
+  // a step of the parent's own lands between the two returns
+  const recs = root!.records as any[];
+  const cb = recs.findIndex((x) => x.facts[0].type === "call.settled" && x.facts[0].data.callId === "cb");
+  const between = [call("c4", "read_file", { path: "notes.md" }, "tool", "run_3"), settled("c4", { content: "", truncated: false })];
+  const facts = [...recs.slice(0, cb), ...between.map(([type, data, scope]) => ({ facts: [{ type, data, scope: scope ?? null }] })), ...recs.slice(cb)];
+  const start0 = Date.parse("2026-12-08T09:12:00Z");
+  const r = foldReceipt([{ sessionId: "s_root", records: facts.map((x, i) => ({ ...x, at: new Date(start0 + i * 1000).toISOString() })) }, a!, b!]);
+  const merges = r.entries.filter((e) => e.kind === "merge");
+  assert.deepEqual(merges.map((m) => m.merges), [["s_a"], ["s_b"]]);
+  assert.deepEqual(merges.map((m) => m.action), ["got the result from", "got the result from"]);
+});
+
+test("timeScale stretches elapsed time from the first event and leaves order alone", () => {
+  const plain = foldReceipt(forkFixture({ a: true, b: true }));
+  const slow = foldReceipt(forkFixture({ a: true, b: true }), { timeScale: 60 });
+  assert.deepEqual(slow.entries.map((e) => e.id), plain.entries.map((e) => e.id));
+  assert.equal(slow.startedAt, plain.startedAt);
+  assert.equal(slow.totals.durationMs, plain.totals.durationMs * 60);
+  const gap = (r: typeof plain) => Date.parse(r.entries[1]!.at) - Date.parse(r.entries[0]!.at);
+  assert.equal(gap(slow), gap(plain) * 60);
 });
 
 test("a sub-agent whose result never comes back stays open: 'No return recorded'", () => {

@@ -1,40 +1,39 @@
 RUN RECEIPT — Invoice totals are off by a cent on long invoices. Fix the rounding and add a tax-inclusive mode.
-18 events · 1s · session session_01M9B96RFFGP9K53JGAQJ54R50 · eve 1.10.0
+17 events · 1s · session session_01M9B96RFFGP9K53JGAQJ54R50 · eve 1.10.0
 
 PLAN
- 4:53:49 PM · │  Atlas    ran `grep -rn "toFixed\|parseFloat" src`
-              │             “Totals drift by a cent on some invoices. Looking for float math first.”
- 4:53:49 PM · │  Atlas    read [invoice.js]
- 4:53:49 PM · │  Atlas    read [invoice.test.js]
+ 4:53 PM · │  Atlas    ran `grep -rn "toFixed\|parseFloat" src`
+           │             “Totals drift by a cent on some invoices. Looking for float math first.”
+ 4:53 PM · │  Atlas    read [invoice.js]
+ 4:53 PM · │  Atlas    read [invoice.test.js]
 
 BUILD
- 4:53:49 PM · ├┐ Atlas    split the work between [Reviewer] [Docs]
-              │             “Two independent jobs: an audit of the other money code, and docs for the new tax-inclusive mode.”
- 4:53:49 PM · │  Atlas    created [money.js] +3 -0
- 4:53:49 PM · │● Docs     read [README.md]
- 4:53:49 PM · │● Reviewer ran `grep -rn "parseFloat\|Number(" src`
- 4:53:49 PM · │● Docs     edited [README.md] +7 -0
- 4:53:49 PM · │● Reviewer read [format.js]
- 4:53:49 PM · │● Reviewer left a note
-              │             “formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change.”
- 4:53:49 PM · │  Atlas    edited [invoice.js] +7 -3
- 4:53:49 PM · ├┘ Atlas    got the result from [Docs]
-              │             “README now documents cents math and the tax-inclusive mode.”
- 4:53:49 PM · ├┘ Atlas    got the result from [Reviewer]
-              │             “One risk outside invoice.js: formatAmount uses parseFloat; display-only today.”
+ 4:53 PM · ├┐ Atlas    split the work between [Reviewer] [Docs]
+           │             “Two independent jobs: an audit of the other money code, and docs for the new tax-inclusive mode.”
+ 4:53 PM · │  Atlas    created [money.js] +3 -0
+ 4:53 PM · │● Docs     read [README.md]
+ 4:53 PM · │● Reviewer ran `grep -rn "parseFloat\|Number(" src`
+ 4:53 PM · │● Docs     edited [README.md] +7 -0
+ 4:53 PM · │● Reviewer read [format.js]
+ 4:53 PM · │● Reviewer left a note
+           │             “formatAmount still runs parseFloat on its input. Fine for display, but @billing should never feed its output back into totals. Left it out of this change.”
+ 4:53 PM · │  Atlas    edited [invoice.js] +7 -3
+ 4:53 PM · ├┘ Atlas    got the results from [Docs] [Reviewer]
+           │             “README now documents cents math and the tax-inclusive mode.”
+           │             “One risk outside invoice.js: formatAmount uses parseFloat; display-only today.”
 
 TEST
- 4:53:49 PM ✗ │  Atlas    ran the tests `node --test` (2 of 9 failed)
-              │             ✖ tax-inclusive prices are not taxed twice
-              │             ✖ tax-inclusive reports the tax part
- 4:53:49 PM · │  Atlas    edited [invoice.js] +6 -3
-              │             “The two failures are the tax-inclusive cases. Adding that mode on top of the cents math.”
- 4:53:49 PM · │  Atlas    ran the tests `node --test` (9 passed)
+ 4:53 PM ✗ │  Atlas    ran the tests `node --test` (2 of 9 failed)
+           │             ✖ tax-inclusive prices are not taxed twice
+           │             ✖ tax-inclusive reports the tax part
+ 4:53 PM · │  Atlas    edited [invoice.js] +6 -3
+           │             “The two failures are the tax-inclusive cases. Adding that mode on top of the cents math.”
+ 4:53 PM · │  Atlas    ran the tests `node --test` (9 passed)
 
 SHIP
- 4:53:49 PM · │  Atlas    opened PR #218 <https://github.com/acme/invoicing/pull/218>
- 4:53:49 PM · │  Atlas    wrapped up
-              │             “Fixed the cent drift by doing invoice math in integer cents (src/money.js) and added a tax-inclusive mode with an optional breakdown. All 9 tests pass. The reviewer flagged formatAmount's parseFloat for a follow-up.”
+ 4:53 PM · │  Atlas    opened PR #218 <https://github.com/acme/invoicing/pull/218>
+ 4:53 PM · │  Atlas    wrapped up
+           │             “Fixed the cent drift by doing invoice math in integer cents (src/money.js) and added a tax-inclusive mode with an optional breakdown. All 9 tests pass. The reviewer flagged formatAmount's parseFloat for a follow-up.”
 
 ------------------------------------------------
 Agents        Atlas, Reviewer, Docs

@@ -1,21 +1,20 @@
 RUN RECEIPT — Ship the pricing page
-8 events · 0s · session session_01M9B67NQKE9EWPGAFH89FR1Z2 · eve 1.10.0
+7 events · 0s · session session_01M9B67NQKE9EWPGAFH89FR1Z2 · eve 1.10.0
 
 PLAN
- 4:01:55 PM · │  Probe    ran `mkdir -p src && printf 'export const price = (n) => n *…`
-              │             “Reading the code first.”
- 4:01:55 PM · │  Probe    read [price.js]
+ 4:01 PM · │  Probe    ran `mkdir -p src && printf 'export const price = (n) => n *…`
+           │             “Reading the code first.”
+ 4:01 PM · │  Probe    read [price.js]
 
 BUILD
- 4:01:55 PM · │  Probe    rewrote [price.js] +1 -1
- 4:01:55 PM · ├┐ Probe    split the work between [Tester] [Docs]
- 4:01:55 PM · │● Tester   created [tester.txt] +1 -0
- 4:01:56 PM · ├┘ Probe    got the result from [Tester]
-              │             “tester finished.”
- 4:01:56 PM · ├┘ Probe    got the result from [Docs]
-              │             “docs finished.”
- 4:01:56 PM · │  Probe    wrapped up
-              │             “Done: pricing tiers added; tests drafted by tester, docs by docs.”
+ 4:01 PM · │  Probe    rewrote [price.js] +1 -1
+ 4:01 PM · ├┐ Probe    split the work between [Tester] [Docs]
+ 4:01 PM · │● Tester   created [tester.txt] +1 -0
+ 4:01 PM · ├┘ Probe    got the results from [Tester] [Docs]
+           │             “tester finished.”
+           │             “docs finished.”
+ 4:01 PM · │  Probe    wrapped up
+           │             “Done: pricing tiers added; tests drafted by tester, docs by docs.”
 
 ------------------------------------------------
 Agents        Probe, Tester, Docs
