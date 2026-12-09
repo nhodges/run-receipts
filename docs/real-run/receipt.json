@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "title": "Activity",
+  "task": "Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.",
+  "sessionId": "session_01M9EAX0T385XEWHAEDKDVM3R6",
+  "eveVersion": "1.10.0",
+  "working": false,
+  "outcome": "completed",
+  "startedAt": "2026-12-09T21:21:10.518Z",
+  "endedAt": "2026-12-09T21:21:48.631Z",
+  "agents": [
+    {
+      "id": "demo-shop",
+      "name": "Demo Shop",
+      "color": 0,
+      "models": [
+        "personal-cli/claude-fable-5.2"
+      ]
+    }
+  ],
+  "lanes": [],
+  "entries": [
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Plan",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:call:call_9836d825-9c02-4d33-b164-ada29100958d",
+      "kind": "tool",
+      "action": "ran",
+      "chips": [
+        {
+          "kind": "cmd",
+          "label": "cd /workspace/rr-work/real-run-scratch/checkout && git…",
+          "title": "cd /workspace/rr-work/real-run-scratch/checkout && git status --short && git log --oneline -n 10 && ls -la && (cat package.json 2>/dev/null || true)"
+        }
+      ],
+      "detail": "cd /workspace/rr-work/real-run-scratch/checkout && git status --short && git log --oneline -n 10 && ls -la && (cat package.json 2>/dev/null || true)",
+      "status": "done",
+      "at": "2026-12-09T21:21:14.612Z",
+      "quote": "I'll start by looking at the repository layout, recent history, and the current test results to find where discount totals go wrong.",
+      "quoteStyle": "aside",
+      "endedAt": "2026-12-09T21:21:14.746Z"
+    },
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Test",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:call:call_c67edec4-f073-4fd3-96de-51da9f528cb2",
+      "kind": "test",
+      "action": "ran the tests",
+      "chips": [
+        {
+          "kind": "cmd",
+          "label": "cd /workspace/rr-work/real-run-scratch/checkout && cat…",
+          "title": "cd /workspace/rr-work/real-run-scratch/checkout && cat README.md && ls -la src test && for f in src/* test/*; do echo \"=== $f ===\"; cat \"$f\"; done; echo '=== npm test ==='; npm test 2>&1 | tail -n 80"
+        }
+      ],
+      "detail": "✖ a valid discount preserves earned free shipping",
+      "status": "failed",
+      "at": "2026-12-09T21:21:19.982Z",
+      "quote": "Next I'll read the source and tests, then run the test suite to see which discount cases fail.",
+      "quoteStyle": "aside",
+      "endedAt": "2026-12-09T21:21:21.510Z",
+      "badge": {
+        "text": "1 of 5 failed",
+        "tone": "fail"
+      }
+    },
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Test",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:call:call_b8ceddc1-0ee4-4b43-9f38-705d6da68522",
+      "kind": "edit",
+      "action": "edited",
+      "chips": [
+        {
+          "kind": "file",
+          "label": "checkout.js",
+          "title": "rr-work/real-run-scratch/checkout/src/checkout.js"
+        }
+      ],
+      "status": "done",
+      "at": "2026-12-09T21:21:27.696Z",
+      "quote": "The failing case is the free-shipping check: it uses the discounted amount, but the README says free shipping is earned on the merchandise subtotal regardless of promotions. I'll base the shipping check on the pre-discount subtotal and rerun the tests.",
+      "quoteStyle": "aside",
+      "endedAt": "2026-12-09T21:21:27.770Z",
+      "diff": {
+        "added": 2,
+        "removed": 1
+      }
+    },
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Test",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:call:call_66ef2317-76f3-46d1-9e56-88109ae3b0c2",
+      "kind": "test",
+      "action": "ran the tests",
+      "chips": [
+        {
+          "kind": "cmd",
+          "label": "cd /workspace/rr-work/real-run-scratch/checkout && git…",
+          "title": "cd /workspace/rr-work/real-run-scratch/checkout && git diff && npm test 2>&1 | tail -n 40"
+        }
+      ],
+      "detail": "cd /workspace/rr-work/real-run-scratch/checkout && git diff && npm test 2>&1 | tail -n 40",
+      "status": "done",
+      "at": "2026-12-09T21:21:27.703Z",
+      "endedAt": "2026-12-09T21:21:29.004Z",
+      "badge": {
+        "text": "5 passed",
+        "tone": "ok"
+      }
+    },
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Test",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:call:call_5c4f6890-cd7e-4fa4-ab18-fe238099bb95",
+      "kind": "tool",
+      "action": "opened",
+      "chips": [
+        {
+          "kind": "pr",
+          "label": "PR #1",
+          "href": "https://github.com/nhodges/run-receipts-demo-shop/pull/1",
+          "title": "nhodges/run-receipts-demo-shop#1"
+        }
+      ],
+      "status": "done",
+      "at": "2026-12-09T21:21:35.306Z",
+      "quote": "All five tests pass now that the free-shipping check uses the pre-discount subtotal. I'll open the pull request with that one-line fix.",
+      "quoteStyle": "aside",
+      "endedAt": "2026-12-09T21:21:44.173Z"
+    },
+    {
+      "lane": "main",
+      "agent": "demo-shop",
+      "phase": "Test",
+      "id": "session_01M9EAX0T385XEWHAEDKDVM3R6:reply:turn_0",
+      "kind": "done",
+      "action": "wrapped up",
+      "chips": [],
+      "quote": "Discounted orders now keep the free shipping they earned, and the fix is up as a pull request: https://github.com/nhodges/run-receipts-demo-shop/pull/1\n\nThe free-shipping check in `src/checkout.js` was comparing the discounted amount against the $50 threshold. The README says free shipping is earned on the merchandise subtotal regardless of promotions, so t…",
+      "status": "done",
+      "at": "2026-12-09T21:21:48.622Z"
+    }
+  ],
+  "totals": {
+    "events": 6,
+    "failed": 1,
+    "warnings": 0,
+    "added": 2,
+    "removed": 1,
+    "files": [
+      "rr-work/real-run-scratch/checkout/src/checkout.js"
+    ],
+    "durationMs": 38113,
+    "inputTokens": 29548,
+    "outputTokens": 1408,
+    "models": [
+      "personal-cli/claude-fable-5.2"
+    ],
+    "subagents": 0,
+    "filesChanged": [
+      "rr-work/real-run-scratch/checkout/src/checkout.js"
+    ]
+  }
+}

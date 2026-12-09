@@ -1,0 +1,29 @@
+RUN RECEIPT — Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.
+6 events · 38s · session session_01M9EAX0T385XEWHAEDKDVM3R6 · eve 1.10.0
+
+PLAN
+ 1:21 AM · │  Demo Shop ran `cd /workspace/rr-work/real-run-scratch/checkout && git…`
+           │              “I'll start by looking at the repository layout, recent history, and the current test results to find where discount totals go wrong.”
+
+TEST
+ 1:21 AM ✗ │  Demo Shop ran the tests `cd /workspace/rr-work/real-run-scratch/checkout && cat…` (1 of 5 failed)
+           │              “Next I'll read the source and tests, then run the test suite to see which discount cases fail.”
+           │              ✖ a valid discount preserves earned free shipping
+ 1:21 AM · │  Demo Shop edited [checkout.js] +2 -1
+           │              “The failing case is the free-shipping check: it uses the discounted amount, but the README says free shipping is earned on the merchandise subtotal regardless of promotions. I'll base the shipping check on the pre-discount subtotal and rerun the tests.”
+ 1:21 AM · │  Demo Shop ran the tests `cd /workspace/rr-work/real-run-scratch/checkout && git…` (5 passed)
+ 1:21 AM · │  Demo Shop opened PR #1 <https://github.com/nhodges/run-receipts-demo-shop/pull/1>
+           │              “All five tests pass now that the free-shipping check uses the pre-discount subtotal. I'll open the pull request with that one-line fix.”
+ 1:21 AM · │  Demo Shop wrapped up
+           │              “Discounted orders now keep the free shipping they earned, and the fix is up as a pull request: https://github.com/nhodges/run-receipts-demo-shop/pull/1”
+           │              “”
+           │              “The free-shipping check in `src/checkout.js` was comparing the discounted amount against the $50 threshold. The README says free shipping is earned on the merchandise subtotal regardless of promotions, so t…”
+
+------------------------------------------------
+Agents        Demo Shop
+Changed       rr-work/real-run-scratch/checkout/src/checkout.js (via file tools)
+Lines         +2 -1 (via file tools)
+Failed steps  1 · warnings 0
+Tokens        29548 in / 1408 out
+Model         personal-cli/claude-fable-5.2
+Outcome       completed

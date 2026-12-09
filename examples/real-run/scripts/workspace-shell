@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd -P .
+case "$PWD/" in
+  "$REAL_RUN_WORKSPACE/"*) ;;
+  *) exit 126 ;;
+esac
+exec /usr/bin/bwrap --unshare-all --die-with-parent --clearenv \
+  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+  --dev /dev --proc /proc --tmpfs /tmp \
+  --bind "$REAL_RUN_WORKSPACE" "$REAL_RUN_WORKSPACE" \
+  --ro-bind "$REAL_RUN_WORKSPACE/.git" "$REAL_RUN_WORKSPACE/.git" \
+  --ro-bind "$REAL_RUN_GIT_DIR" "$REAL_RUN_GIT_DIR" \
+  --chdir "$PWD" --setenv HOME /tmp --setenv PATH /usr/local/bin:/usr/bin \
+  --setenv NO_COLOR 1 /bin/bash "$@"

@@ -129,7 +129,9 @@ node examples/coding-agent/scripts/demo.mjs --keep              # keeps eve dev 
 node examples/coding-agent/scripts/demo.mjs --pace 0            # as fast as it goes, real timestamps
 ```
 
-To use a real model, change `model` in `examples/coding-agent/agent/agent.ts` to a provider model id and set that provider's key in `.env.local`.
+### A real run
+
+Claude Fable 5.2 drove Eve through an unscripted checkout fix. It reproduced the failing test, edited the shop’s code, reran all five tests successfully, and opened a real GitHub pull request. Eve reached the model through a loopback Chat Completions adapter in front of a signed-in personal CLI lane. The run used no hosted API key. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [PR #1](https://github.com/nhodges/run-receipts-demo-shop/pull/1) · [Example and reproduction steps](examples/real-run)
 
 ## Develop
 
