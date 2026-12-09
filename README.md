@@ -34,6 +34,8 @@ git clone https://github.com/nhodges/run-receipts && (cd run-receipts && pnpm in
 pnpm add link:./run-receipts/packages/run-receipts
 ```
 
+On a clean checkout, `pnpm install` may warn “Failed to create bin ... dist/cli.mjs”. The warning is harmless because `pnpm build` creates the CLI.
+
 ```ts
 // 2. mount it: agent/extensions/receipts.ts
 import receipts from "run-receipts";
@@ -47,7 +49,7 @@ pnpm exec eve dev
 #   [run-receipts] 15 events → .run-receipts/<sessionId>.html
 ```
 
-Open the live URL while the agent works. When each turn ends, `.run-receipts/` holds `<sessionId>.html` (the receipt), `.txt` (the transcript) and `.json` (the folded data).
+Open the live URL while the agent works. When a root session’s turn settles, the hook writes or updates `<sessionId>.html` (the receipt), `<sessionId>.txt` (the transcript) and `<sessionId>.json` (the folded data) in `.run-receipts/` by default. Each file covers the session so far.
 
 **No extension?** The CLI works against any running eve app, and against recorded streams. Add `--agent Atlas` to `fetch` or `render` to match the example's main agent name.
 
@@ -62,7 +64,7 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 | Piece | eve surface | What it does |
 | --- | --- | --- |
 | `extension/hooks/receipt.ts` | [hook](https://eve.dev/docs/guides/hooks) on `turn.settled` | Reads the session with `sessions.attach(id).stream({ follow: false })`, then reads each sub-agent session it finds through `child.opened`. It folds them into one receipt and writes the files. It never fails the run. |
-| `extension/channels/receipts.ts` | [custom channel](https://eve.dev/docs/channels/custom) routes | `GET /eve/v1/receipts/:id` serves the live view. `/:id/live` follows the session and the sub-agent sessions it opens on the server, folds them and sends each changed receipt as one NDJSON line (redacted, no raw tool output). `/:id/receipt.html`, `/:id/transcript.txt` and `/:id/receipt.json` serve the finished outputs. Every route serves root sessions only. |
+| `extension/channels/receipts.ts` | [custom channel](https://eve.dev/docs/channels/custom) routes | `GET /eve/v1/receipts/:id` serves the live view. `/:id/live` follows the session and the sub-agent sessions it opens on the server, folds them and sends each changed receipt as one NDJSON line (redacted, no raw tool output). `/:id/receipt.html`, `/:id/transcript.txt` and `/:id/receipt.json` serve snapshots of the session so far, including during an active turn. Every route serves root sessions only. |
 | `extension/tools/note.ts`, `phase.ts` | tools (`receipts__note`, `receipts__phase`) | The agent can leave a quoted note for reviewers (`@mentions` are highlighted) or name the phase it's starting. |
 | `extension/lib/fold.ts` | `eve/events` stream facts | A pure, deterministic fold from events to entries. The live feed, the hook and the CLI all use it; the browser only renders what it is sent. |
 
@@ -75,7 +77,7 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 - **Totals.** *Files changed* counts files the agent wrote or edited with file tools, and only edits that went through (shell writes can't be attributed); *files only read* are listed separately. *Failed steps* counts every row that failed during the run, including a test run that a later fix turned green; the summary line shows the last test result.
 - **PRs.** A tool result that contains a GitHub pull-request URL gets a bold PR link. The row says *opened* only for a tool whose name says it opens or creates PRs (`open_pr`, `create_pull_request`, …); any other tool (`get_pr`, `list_prs`, …) *linked* it. A tool can return `stub: true` to mark a stand-in, and the link then reads `PR #218 (stub)`.
 - **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names its phases this way), inference stops and phases change only when it calls the tool again.
-- **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind the row's red badge: the row stays one line until you click the badge. The transcript prints them under the row.
+- **Failure details.** Open the separate **[+] failure details** disclosure to see available details such as redacted failing test names (`✖ …`, `not ok …`). The transcript prints these details under the row.
 - **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into; the receipt and transcript show it, the live view keeps rows to one line and leaves it out. Notes left with `receipts__note` and the final reply (a *wrapped up* row) show everywhere.
 - **Agents and times.** Boxed agent codes match their lane’s stroke pattern. Each line starts with a 24-hour timestamp, and results such as line changes or test counts sit on the right.
 - **Live header.** The printer bar reads **PRINTING** while a step is active or a new row is settling, and **LIVE** between steps. When the run finishes, the receipt shows its outcome, such as **COMPLETED**. New rows that arrive together appear one at a time.
@@ -85,32 +87,38 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 
 - The receipt makes no network requests: its `Content-Security-Policy` starts from `default-src 'none'` and only allows the page's own inline CSS and script (for Replay and the theme toggle) plus `data:` images. It has no fonts, images or scripts from anywhere. Chips that link to a PR open in a new tab with `noopener noreferrer`, and only `http(s)` links are kept.
 - All text is escaped, including the JSON embedded in the page.
-- Things that look like credentials are redacted before anything is shortened or rendered: provider key formats, bearer and Basic auth, cookie headers, `curl -u user:pass`, `user:pass@` and token-only userinfo in URLs, signed-URL and token query parameters, quoted JSON keys (`"api_key": …`), assignments and flags with secret-sounding names (`AWS_SECRET_ACCESS_KEY=…`, `--token …`) and private keys. That covers commands, quotes, file names, phase labels, agent and model names. Links keep only scheme, host and path. Raw tool output is not included, apart from failing test names. Commands are shortened. Redaction is pattern-based and can miss an opaque value with no label, so read a receipt before you post it.
-- The live view gets the same redacted receipt: the server folds the session and its sub-agent sessions and sends only the result. It never relays raw session data, and the browser can't ask for a session outside the run it opened (every route refuses a sub-agent session with a 404; it appears inside its root's view and receipt).
+- Things that look like credentials are redacted before anything is shortened or rendered: provider key formats, bearer and Basic auth, cookie headers, `curl -u user:pass`, `user:pass@` and token-only userinfo in URLs, signed-URL and token query parameters, quoted JSON keys (`"api_key": …`), assignments and flags with secret-sounding names (`AWS_SECRET_ACCESS_KEY=…`, `--token …`) and private keys. That covers commands, quotes, file names, phase labels, agent and model names. Links keep only scheme, host and path. Receipts can include shortened, redacted tool error messages and sub-agent result excerpts, as well as redacted failing test names. Commands are shortened. Redaction is pattern-based and can miss an opaque value with no label, so read a receipt before you post it.
+- The live view gets the same redacted receipt: the server folds the root session identified in the URL along with its sub-agent sessions and sends only the result. Sub-agent sessions appear inside their root receipt, and direct requests for a sub-agent session return 404.
 - The CLI's `fetch --raw` writes the unredacted `.ndjson` session streams. Treat those as raw session data and don't share them. Without `--raw` it writes only the receipt, transcript and JSON.
 - Routes default to `access: "local"`: they answer only requests addressed to a loopback host (`127.0.0.1`, `localhost`, `::1`), and never when `NODE_ENV`/`VERCEL_ENV` is production. **This checks the request's Host header, not who is connecting.** If the app listens on `0.0.0.0` (containers, staging hosts) or sits behind a proxy that forwards `Host: localhost`, anyone who can reach it can set that header. Use `"token"` there.
-- `access: "token"` with a `token`: open the live view as `/eve/v1/receipts/<id>?token=…`; the page passes the token on to its live feed and download links. A token in a URL can end up in browser history, proxy logs and screenshots, so use a long random value just for this and rotate it. API clients can send `Authorization: Bearer …` instead, but the live page itself needs the `?token=` form, because the browser doesn't repeat that header on the page's own requests.
+- `access: "token"` with a `token`: open the live view as `/eve/v1/receipts/<id>?token=…`; the page passes the token on to its live feed and download links. The configured token grants access to any root receipt whose session ID the caller knows. A token in a URL can end up in browser history, proxy logs and screenshots, so use a long random value just for this and rotate it. API clients can send `Authorization: Bearer …` instead, but the live page itself needs the `?token=` form, because the browser doesn't repeat that header on the page's own requests.
 - `"public"` exists for demos on throwaway data.
 
 ## Options
 
+**Example configuration**
+
 ```ts
 receipts({
-  dir: ".run-receipts",   // where end-of-turn receipts go; false to skip files
-  access: "local",        // "local" | "token" | "public" for the /eve/v1/receipts routes
-  token: process.env.RECEIPTS_TOKEN,
-  timeZone: "UTC",        // row times (default: the server's zone for files, the viewer's in the live view)
-  agentName: "Atlas",     // display name for the main agent
-  narration: true,        // show narration as quoted notes
-  // timeScale: 60,       // demos only: stretch elapsed time (60 = a second reads as a minute). Leave unset for real runs.
+  dir: ".run-receipts",   // default output directory for settled turns
+  access: "local",        // default route access ("local" | "token" | "public")
+  token: process.env.RECEIPTS_TOKEN, // example token source for token mode
+  timeZone: "UTC",        // example row time zone
+  agentName: "Atlas",     // example display name for the main agent
+  narration: true,       // default to showing narration as quoted notes
+  // timeScale: 60,       // example elapsed-time multiplier for demos
 });
 ```
+
+Set `dir: false` to skip writing files to disk. Receipt routes remain available.
+
+`agentName` defaults to the name recorded by eve. For rendered timestamps, `timeZone` defaults to the server’s zone for files and the viewer’s zone in the live view. `timeScale` is an optional positive factor and is unset by default.
 
 ## The example
 
 [`examples/coding-agent`](examples/coding-agent) is an eve coding agent wired with Run Receipts. Its model is eve's deterministic `mockModel`, which plays a scripted sequence of decisions, so no API key is needed. The tools are real. It greps and reads a small invoicing repo, hands an audit to a `reviewer` sub-agent and the docs to a `docs` sub-agent, writes and edits files, and runs the repo's real `node --test` suite, which fails 2 of 9 and then passes after a second edit. The one stub is `open_pr`, which returns a fictional PR URL with `stub: true`, so the receipt shows `PR #218 (stub)`.
 
-The demo plays one step every 1.4 s (`--pace`), and stretches the receipt's clock so each step reads as a minute (the `timeScale` option, set through `DEMO_TIME_SCALE`). The times in a demo receipt are therefore not wall-clock times; a real run leaves `timeScale` unset.
+The demo’s `--pace` sets a base beat of 1400 ms by default. Scripted steps can wait fractions or multiples of a beat. The `timeScale` option, set through `DEMO_TIME_SCALE`, stretches the receipt’s clock so one beat reads as one minute. Use `--pace 0` to skip scripted waits and keep wall-clock timestamps.
 
 ```bash
 pnpm install && pnpm build
