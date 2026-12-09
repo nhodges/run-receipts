@@ -13,10 +13,10 @@ export interface RenderOptions {
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]!);
 
-const LANE_GAP = 10;
 const PATTERNS = ["solid", "dashed", "dotted", "double"] as const;
 const pattern = (col: number) => PATTERNS[(col - 1) % PATTERNS.length] ?? "solid";
-export const gutterWidthFor = (cols: number) => Math.max(46, (cols - 1) * LANE_GAP + 14);
+
+export const gutterWidthFor = (cols: number) => Math.max(1, cols - 2) * 16 + 32;
 
 const KIND_LABEL: Record<string, string> = {
   read: "Read", search: "Search", edit: "Edit", tool: "Tool", test: "Test", fork: "Hand-off", merge: "Merge",
@@ -160,7 +160,7 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, offline = true): 
   const body = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt>${leader}<dd>${esc(v)}</dd></div>`).join("");
   const agentRows = r.agents.map((agent) => {
     const steps = r.entries.filter((e) => e.agent === agent.id && e.kind !== "open").length;
-    return `<tr><th scope="row">${esc(agent.name)}</th><td>${esc(agent.models?.join(", ") || "—")}</td><td>${steps}</td></tr>`;
+    return `<tr><th scope="row">${esc(agent.name)}</th><td>${esc(agent.models?.join(", ") || "—").replace(/[/_.-]/g, "$&<wbr>")}</td><td>${steps}</td></tr>`;
   }).join("");
   // Older receipts may have model ids without session attribution.
   const attributed = new Set(r.agents.flatMap((agent) => agent.models ?? []));
@@ -169,7 +169,7 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, offline = true): 
   const outcome = /^(failed|error)$/i.test(status) ? "FAILED" : cap(status);
   const stamp = finish ? `<div class="rr-stamp${outcome === "FAILED" ? " fail" : ""}">${esc(outcome)}${lastTest ? `<small>${esc(resultLabel(lastTest).replace(/ PASS$/, " PASSED"))}</small>` : ""}</div>` : "";
   const barcode = finish ? barcodeHtml(r.sessionId) : "";
-  const fine = `<p class="rr-fine">${esc(r.sessionId)}<br>${separated([r.eveVersion ? `eve ${r.eveVersion}` : "", "run receipts", finish && offline ? "printed offline, no network" : ""])}</p>`;
+  const fine = `<p class="rr-fine"><span class="rr-session-id">${esc(r.sessionId)}</span>${separated([r.eveVersion ? `eve ${r.eveVersion}` : "", "run receipts"])}${finish && offline ? "<br>printed offline · no network" : ""}</p>`;
   return `<footer class="rr-foot" aria-label="Run totals"><details class="rr-details"${opts.footOpen === false ? "" : " open"}><summary class="rr-sum">${summary}</summary><dl>${body}</dl><table><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Steps</th></tr></thead><tbody>${agentRows}</tbody></table>${models}</details><div class="rr-grand"><span>Total</span>${leader}<span>${t.events} ${t.events === 1 ? "event" : "events"}<small>in ${formatDuration(t.durationMs)}</small></span></div>${stamp}${barcode}${fine}</footer>`;
 }
 
@@ -220,13 +220,29 @@ function agentMarks(receipt: Receipt, lanes: LaneGeo[]): Map<string, string> {
   }));
 }
 
-function itemHtml(item: Chip, marks: Map<string, string>, pending: Map<Chip, number>): string {
+const caret = '<span class="rr-caret" aria-hidden="true"></span>';
+
+function withCaret(text: string): string {
+  return text.replace(/\S+$/, (word) => `<span class="rr-token">${word}${caret}</span>`);
+}
+
+function itemHtml(item: Chip, marks: Map<string, string>, pending: Map<Chip, number>, last: boolean): string {
   const mark = item.agent && marks.get(item.agent);
-  if (mark) return mark;
-  if (item.kind === "agent") return agentMark(item.label, agentCode(item.label), pattern(pending.get(item) ?? 1));
+  if (item.kind === "agent" || mark) {
+    return (mark || agentMark(item.label, agentCode(item.label), pattern(pending.get(item) ?? 1))) + (last ? caret : "");
+  }
   const href = safeHref(item.href);
   const title = item.title && item.title !== item.label ? ` title="${esc(item.title)}"` : "";
-  const body = `${item.kind === "cmd" ? "$ " : ""}${esc(item.label)}`;
+  const label = esc(item.label);
+  let body = last ? withCaret(label) : label;
+  if (item.kind === "cmd") {
+    const first = /^\S*/.exec(label)![0];
+    const tail = label.slice(first.length);
+    body = label === "node --test"
+      ? `<span class="rr-token">$&nbsp;${label}${last ? caret : ""}</span>`
+      : `<span class="rr-token">$&nbsp;${first}${last && !tail ? caret : ""}</span>${last ? withCaret(tail) : tail}`;
+    body = `<span class="rr-command">${body}</span>`;
+  }
   return href
     ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title}>${body}</a>`
     : `<b${title}>${body}</b>`;
@@ -238,27 +254,31 @@ export function joinAgentNames(names: string[]): string {
 }
 
 export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, layout = layoutLanes(receipt, itemsOf(receipt)), marks = agentMarks(receipt, layout.lanes)): string {
-  const chips = e.chips.map((item) => itemHtml(item, marks, layout.pending));
+  const chips = e.chips.map((item, i) => itemHtml(item, marks, layout.pending, i === e.chips.length - 1));
+  const action = esc(e.kind === "open" ? "No return recorded" : e.action);
+  const agentList = chips.length > 0 && e.chips.every((item) => item.kind === "agent");
+  const agentTail = chips.length > 1 ? `<span class="rr-agent-tail">and ${chips.at(-1)}</span>` : "";
+  const agentNames = agentTail ? `${chips.slice(0, -1).join(", ")} ${agentTail}` : chips[0];
   const bits = [
     `<span class="rr-sr">${esc(KIND_LABEL[e.kind] ?? "Entry")}: </span>`,
-    marks.get(e.agent) ?? "",
-    esc(e.kind === "open" ? "No return recorded" : e.action),
-    e.chips.every((item) => item.kind === "agent") ? joinAgentNames(chips) : chips.join(" "),
+    chips.length ? action : withCaret(action),
+    agentList ? `<span class="rr-agent-list">${agentNames}</span>` : chips.join(" "),
   ];
   const diff = e.diff && [
     e.diff.added ? `+${e.diff.added}` : "",
     e.diff.removed ? `<span class="rr-removed">−${e.diff.removed}</span>` : "",
   ].filter(Boolean).join(" ");
-  const result = [diff, esc(resultLabel(e))].filter(Boolean).join(" · ");
-  const amount = result ? `${leader}<strong class="rr-result ${esc(e.badge?.tone ?? "")}">${result}</strong>` : "";
+  const label = esc(resultLabel(e));
+  const result = [diff, label].filter(Boolean).join(" · ");
+  const amount = result ? `<span class="rr-amount${diff && !label ? " rr-diff" : ""}">${leader}<strong class="rr-result ${esc(e.badge?.tone ?? "")}">${result}</strong></span>` : "";
   const disclose = e.status === "failed" || e.status === "warning";
-  const detail = disclose && e.detail ? `<details class="rr-more"><summary>${e.status === "failed" ? "failure" : "warning"} details</summary><pre>${esc(e.detail)}</pre></details>` : "";
+  const detail = disclose && e.detail ? `<details class="rr-more"><summary>${e.status === "failed" ? "failure" : "warning"} details</summary><pre>${esc(e.detail).replace(/^([✖×•] .*)(?:\r?\n|$)/gm, '<span class="rr-detail-bullet">$1</span>')}</pre></details>` : "";
   const title = e.detail && !disclose && !e.chips.some((c) => c.label === e.detail) ? ` title="${esc(e.detail)}"` : "";
   const name = receipt.agents.find((agent) => agent.id === e.agent)?.name ?? "Agent";
   const note = !e.quote ? "" : e.quoteStyle === "aside"
     ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>`
-    : `<blockquote class="rr-note" data-from="${esc(`${e.kind === "note" ? "Annotation" : KIND_LABEL[e.kind] ?? "Note"} · ${name}`)}">${quoteHtml(e.quote)}</blockquote>`;
-  return `<div class="rr-main"><div class="rr-line"${title}><span class="rr-item">${bits.join(" ")}<span class="rr-caret" aria-hidden="true"></span></span>${amount}</div>${detail}${note}</div>`;
+    : `<blockquote class="rr-note"><span class="rr-note-label">${esc(`${e.kind === "note" ? "Annotation" : KIND_LABEL[e.kind] ?? "Note"} · ${name}`)}</span>${quoteHtml(e.quote)}</blockquote>`;
+  return `<div class="rr-main"><span class="rr-badge">${marks.get(e.agent) ?? ""}</span><div class="rr-line"${title}><span class="rr-item">${bits.filter(Boolean).join(" ")}</span>${amount}</div>${detail}${note}</div>`;
 }
 
 interface RowPart {
@@ -274,6 +294,7 @@ interface BodyParts {
   head: string;
   title: string;
   rows: RowPart[];
+  laneSpans: number;
   gutterWidth: number;
 }
 
@@ -287,17 +308,17 @@ export function runStrip(receipt?: Receipt): string {
   return `<div class="rr-run"><span class="rr-run-title">${esc(tapeTitle(receipt))}</span><span class="rr-run-state">${esc(runStatus(receipt))}</span></div>`;
 }
 
-export function tapeHead(receipt?: Receipt, opts: RenderOptions = {}): string {
+export function tapeHead(receipt?: Receipt, opts: RenderOptions = {}, offline = false): string {
   const id = receipt?.sessionId ?? "";
   const serial = id.replace(/^session_/i, "");
   const short = serial.length > 14 ? `${serial.slice(0, 6)}…${serial.slice(-4)}` : serial;
   const opened = formatTime(receipt?.startedAt, { ...opts, clock24: true }, true);
   const count = receipt?.agents.length ?? 0;
-  const meta = [opened && `Opened ${opened}`, count && `${count} agent${count === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
-  return `<header class="rr-head"><div class="rr-brand"><b>Run</b> Receipt</div><h1>${esc(tapeTitle(receipt))}</h1>${meta ? `<div class="rr-meta">${esc(meta)}</div>` : ""}${short ? `<div class="rr-meta" title="${esc(id)}">No. ${esc(short)}</div>` : ""}</header><div class="rr-cols" aria-hidden="true"><span>Time</span><span>Item</span><span>Result</span></div>`;
+  const meta = [opened && `Opened ${opened}`, count ? `${count} agent${count === 1 ? "" : "s"}` : "", offline ? runStatus(receipt) : ""];
+  return `<header class="rr-head"><div class="rr-brand"><b>Run</b> Receipt</div><h1>${esc(tapeTitle(receipt))}</h1>${meta.some(Boolean) ? `<div class="rr-meta">${separated(meta)}</div>` : ""}${short ? `<div class="rr-meta" title="${esc(id)}">No. ${esc(short)}</div>` : ""}</header><div class="rr-cols" aria-hidden="true"><span>Time</span><span>Item</span><span>Result</span></div>`;
 }
 
-export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyParts {
+export function renderParts(receipt: Receipt, opts: RenderOptions = {}, offline = false): BodyParts {
   const items = itemsOf(receipt);
   const layout = layoutLanes(receipt, items);
   const { lanes, cols, pending } = layout;
@@ -309,14 +330,14 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
     for (let i = lane.fork; i <= end; i++) {
       const kind = i === lane.fork ? "start" : i === lane.merge ? "end" : lane.nodes.includes(i) ? "node" : "thru";
       const tip = i === last && lane.merge < 0 ? " tip" : "";
-      brackets[i]!.push(`<i class="rr-bracket ${pattern(lane.col)} ${kind}${tip}" style="--lane-x:${lane.col * LANE_GAP}px"></i>`);
+      brackets[i]!.push(`<i class="rr-bracket ${pattern(lane.col)} ${kind}${tip}" style="--lane-index:${lane.col - 1}"></i>`);
     }
   }
   for (const [i, item] of items.entries()) {
     if (item.type !== "entry") continue;
     for (const chip of item.entry.chips) {
       const col = pending.get(chip);
-      if (col !== undefined) brackets[i]!.push(`<i class="rr-bracket ${pattern(col)} start tip" style="--lane-x:${col * LANE_GAP}px"></i>`);
+      if (col !== undefined) brackets[i]!.push(`<i class="rr-bracket ${pattern(col)} start tip" style="--lane-index:${col - 1}"></i>`);
     }
   }
   const rows = items.map((it, i): RowPart => {
@@ -326,9 +347,18 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
     const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, { ...opts, clock24: true }))}</time>` : "";
     return { key: e.id, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, branch: e.lane !== "main" || e.kind === "fork", gutter, main: time + entryHtml(e, receipt, opts, layout, marks) };
   });
-  return { head: tapeHead(receipt, opts), title: tapeTitle(receipt), rows, gutterWidth: gutterWidthFor(cols) };
+  return { head: tapeHead(receipt, opts, offline), title: tapeTitle(receipt), rows, laneSpans: Math.max(1, cols - 2), gutterWidth: gutterWidthFor(cols) };
 }
 
 export function rowsHtml(parts: BodyParts): string {
   return parts.rows.map((r) => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.gutter}${r.main}</li>`).join("");
+}
+
+/** Mark amounts that flex onto a second line without changing their wrap threshold. */
+export function updateWrappedResults(list: Element): void {
+  for (const amount of list.querySelectorAll(".rr-amount")) {
+    const line = amount.parentElement!;
+    const item = amount.previousElementSibling!;
+    line.classList.toggle("result-wrapped", amount.getBoundingClientRect().top >= item.getBoundingClientRect().bottom);
+  }
 }

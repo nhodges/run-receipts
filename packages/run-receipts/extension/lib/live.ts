@@ -34,12 +34,13 @@ export function renderLiveHtml(o: LivePageOptions): string {
 <div class="rr rr-live"${maxH}>
 <section class="rr-tape" aria-label="Live run receipt">
 <div class="rr-body" tabindex="0" role="region" aria-label="Run log">
-<div class="rr-run-slot" hidden>${runStrip()}</div>
 <div class="rr-head-slot">${tapeHead()}</div>
+<div class="rr-run-slot" hidden>${runStrip()}</div>
 <div class="rr-status" role="alert" hidden></div>
 <p class="rr-empty">Waiting for the first line…</p>
 <ol class="rr-list"></ol>
 <div class="rr-foot-slot"></div>
+<div class="rr-end-slack" aria-hidden="true"></div>
 <button type="button" class="rr-jump">Jump to latest ↓</button>
 </div>
 </section>

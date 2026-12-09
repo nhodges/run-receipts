@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foldReceipt } from "../extension/lib/fold.ts";
 import { renderReceiptHtml } from "../extension/lib/html.ts";
-import { renderParts } from "../extension/lib/render.ts";
+import { renderParts, updateWrappedResults } from "../extension/lib/render.ts";
 import { renderLiveHtml } from "../extension/lib/live.ts";
 import { checkAccess } from "../extension/lib/access.ts";
 import { golden, loadDir, stream } from "./helpers.ts";
@@ -54,7 +54,7 @@ test("receipt markup shows fork, merge, note, failure and phases", () => {
   assert.match(html, /<h2>Plan<\/h2>[\s\S]*<h2>Build<\/h2>[\s\S]*<h2>Test<\/h2>/);
   assert.match(html, /class="rr-row k-fork s-done"/);
   assert.equal((html.match(/class="rr-row k-merge s-done"/g) ?? []).length, 1);
-  assert.match(html, /<blockquote class="rr-note" data-from=/);
+  assert.match(html, /<blockquote class="rr-note"><span class="rr-note-label">/);
   assert.match(html, /<span class="rr-sr">Edit: <\/span>/);
   assert.match(html, /<time datetime="2026-12-08T16:53:49/);
   assert.match(html, /<h2>Ship<\/h2>/);
@@ -62,9 +62,44 @@ test("receipt markup shows fork, merge, note, failure and phases", () => {
 
 test("failure ink accompanies a result word and a closed disclosure", () => {
   const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }), { timeZone: "UTC" });
-  assert.match(html, /<strong class="rr-result fail">2\/9 FAIL<\/strong><\/div><details class="rr-more"><summary>failure details<\/summary><pre>✖ tax-inclusive/);
+  assert.match(html, /<strong class="rr-result fail">2\/9 FAIL<\/strong><\/span><\/div><details class="rr-more"><summary>failure details<\/summary><pre><span class="rr-detail-bullet">✖ tax-inclusive/);
   assert.doesNotMatch(html, /<details class="rr-more" open/);
   assert.match(html, /\.s-failed \.rr-code\{color:var\(--paper\);background:var\(--red\)/);
+});
+
+test("test commands stay grouped and results can wrap independently", async () => {
+  const { RECEIPT_CSS } = await import("../extension/lib/styles.ts");
+  const full = foldReceipt(loadDir("coding-run"), { final: true });
+  const { rows } = renderParts(full);
+  const failed = rows.find((row) => row.cls.includes("k-test s-failed"))!;
+  assert.match(failed.main, /<span class="rr-command"><span class="rr-token">\$&nbsp;node --test<span class="rr-caret" aria-hidden="true"><\/span><\/span><\/span>/);
+  assert.match(failed.main, /<\/span><span class="rr-amount">.*<strong class="rr-result fail">2\/9 FAIL/);
+  assert.match(RECEIPT_CSS, /\.rr-line\{[^}]*display:flex;flex-wrap:wrap;[^}]*row-gap:4px/);
+  assert.match(RECEIPT_CSS, /\.rr-line:has\(>\.rr-diff\)\{flex-wrap:nowrap\}/);
+  assert.match(RECEIPT_CSS, /\.rr-amount\{[^}]*flex:1 0 auto;[^}]*justify-content:flex-end/);
+  assert.doesNotMatch(RECEIPT_CSS, /\.result-wrapped[^{}]*\.rr-amount\{[^}]*justify-content:flex-start/);
+  assert.match(RECEIPT_CSS, /@container \(min-width:16px\)\{\s*\.rr-amount \.rr-leader::after/);
+});
+
+test("only second-line results switch to the wrapped layout", () => {
+  const wrapped: boolean[] = [];
+  const item = { getBoundingClientRect: () => ({ bottom: 18 }) };
+  const line = { classList: { toggle: (name: string, value: boolean) => {
+    assert.equal(name, "result-wrapped");
+    wrapped.push(value);
+  } } };
+  const amounts = [0, 22].map((top) => ({
+    parentElement: line, previousElementSibling: item, getBoundingClientRect: () => ({ top }),
+  }));
+  const list = { querySelectorAll: () => amounts } as unknown as Element;
+  updateWrappedResults(list);
+  assert.deepEqual(wrapped, [false, true]);
+});
+
+test("offline status is part of the opening metadata", () => {
+  const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }));
+  assert.match(html, /<div class="rr-meta">[^<]*Completed<\/div>/);
+  assert.doesNotMatch(html, /class="rr-run"/);
 });
 
 test("agent codes match their lane pattern and resolve collisions", () => {
@@ -80,7 +115,7 @@ test("agent codes match their lane pattern and resolve collisions", () => {
 test("fork and merge use the same patterned brackets through interleaved rows", () => {
   const full = foldReceipt(loadDir("coding-run"), { final: true });
   const { rows, gutterWidth } = renderParts(full);
-  assert.equal(gutterWidth, 46);
+  assert.equal(gutterWidth, 48);
   const fork = rows.findIndex((r) => r.cls.includes("k-fork"));
   const merge = rows.findIndex((r) => r.cls.includes("k-merge"));
   for (const stroke of ["solid", "dashed"]) {
@@ -106,7 +141,7 @@ test("a fork has boxed agent codes before the child lanes arrive", () => {
   const pending = renderParts({ ...full, working: true, agents: full.agents.slice(0, 1), lanes: [], entries: [
     ...entries.slice(0, -1), { ...fork, chips: fork.chips.map((chip) => ({ ...chip, agent: undefined })) },
   ] }).rows.find((r) => r.entry === fork.id)!;
-  assert.match(pending.main, /rr-code solid"[^>]*>RV<.* and <span class="rr-code dashed"[^>]*>DC</);
+  assert.match(pending.main, /<span class="rr-agent-list"><span class="rr-code solid"[^>]*>RV<.* <span class="rr-agent-tail">and <span class="rr-code dashed"[^>]*>DC</);
   assert.equal(pending.gutter, row.gutter);
 
   const firstChild = full.entries.find((entry) => entry.lane !== "main")!;
@@ -148,6 +183,7 @@ test("an item has a tooltip only when it says more than its label", async () => 
   const html = (chip: { label: string; title?: string }) => entryHtml({ ...base, detail: undefined, chips: [{ kind: "cmd", ...chip }] }, full, { timeZone: "UTC" });
   assert.doesNotMatch(html({ label: "grep -rn parseFloat src", title: "grep -rn parseFloat src" }), /<b title=|rr-line" title=/);
   assert.doesNotMatch(html({ label: "invoice.js" }), /<b title=|rr-line" title=/);
+  assert.match(html({ label: "grep -rn parseFloat src" }), /<span class="rr-token">\$&nbsp;grep<\/span> -rn parseFloat <span class="rr-token">src<span class="rr-caret"/);
   assert.match(html({ label: "grep -rn parseFloat…", title: "grep -rn parseFloat src lib test" }), /<b title="grep -rn parseFloat src lib test">/);
   // the same goes for the row's own tooltip (its detail): not when a chip already shows exactly that
   const row = (detail: string) => entryHtml({ ...base, status: "done", detail, chips: [{ kind: "cmd", label: "node --test", title: "node --test" }] }, full, { timeZone: "UTC" });
@@ -157,7 +193,7 @@ test("an item has a tooltip only when it says more than its label", async () => 
 
 test("line arrival highlights the full row and respects reduced motion", async () => {
   const { RECEIPT_CSS } = await import("../extension/lib/styles.ts");
-  assert.match(RECEIPT_CSS, /\.rr-row\.enter\{background:/);
+  assert.match(RECEIPT_CSS, /\.rr-row\.enter,\.rr-printing \.rr-row:last-child\{margin-inline:-8px;padding-inline:8px;background:/);
   assert.match(RECEIPT_CSS, /prefers-reduced-motion:no-preference\)\{\s*\.rr-row\.enter\{animation:tt-print/);
   assert.match(RECEIPT_CSS, /prefers-color-scheme:dark/);
   assert.doesNotMatch(RECEIPT_CSS, /blur\(|rr-halo|rr-thumb/);
@@ -189,13 +225,13 @@ test("totals attribute redacted models and step counts to their agent", () => {
   ], { final: true });
   const html = renderReceiptHtml(full);
   assert.match(html, /<th scope="col">Agent<\/th><th scope="col">Model<\/th><th scope="col">Steps<\/th>/);
-  assert.match(html, /<th scope="row">Atlas<\/th><td>vendor\/atlas-model<\/td><td>0<\/td>/);
+  assert.match(html, /<th scope="row">Atlas<\/th><td>vendor\/<wbr>atlas-<wbr>model<\/td><td>0<\/td>/);
   delete full.agents[0]!.models;
   assert.match(renderReceiptHtml(full), /Unassigned models · vendor\/atlas-model/);
   const recorded = foldReceipt(loadDir("coding-run"), { final: true, agentName: "Atlas" });
   for (const agent of recorded.agents) {
     const steps = recorded.entries.filter((e) => e.agent === agent.id && e.kind !== "open").length;
-    assert.match(renderReceiptHtml(recorded), new RegExp(`<th scope="row">${agent.name}</th><td>[^<]+</td><td>${steps}</td>`));
+    assert.match(renderReceiptHtml(recorded), new RegExp(`<th scope="row">${agent.name}</th><td>.*?</td><td>${steps}</td>`));
   }
 });
 
@@ -208,6 +244,7 @@ test("live page keeps the printer outside the scrolling tape", () => {
   const tape = html.slice(html.indexOf('<section class="rr-tape"'), html.indexOf("</section>"));
   assert.match(tape, /rr-head-slot[\s\S]*rr-body|rr-body[\s\S]*rr-head-slot/);
   assert.match(tape, /rr-foot-slot/);
+  assert.match(tape, /class="rr-end-slack" aria-hidden="true"/);
   assert.doesNotMatch(tape, /rr-printer|rr-tools/);
   assert.match(html, /<div class="rr-printer">/);
   assert.match(html, /--rr-max:482px/);

@@ -1,6 +1,6 @@
 // Browser side of the live view. Bundled into one inline script by scripts/build.mjs.
 // It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
-import { footHtml, joinAgentNames, lineCount, renderParts, runStatus } from "../extension/lib/render.ts";
+import { footHtml, joinAgentNames, lineCount, renderParts, runStatus, updateWrappedResults } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
 import { connectionView, headerStatus, isInstant, isRefusal, isSettling, printerFailure, refusalText, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
 import type { Receipt } from "../extension/lib/types.ts";
@@ -20,9 +20,11 @@ const body = root.querySelector<HTMLElement>(".rr-body")!;
 const list = root.querySelector<HTMLOListElement>(".rr-list")!;
 const head = root.querySelector<HTMLElement>(".rr-head-slot")!;
 const runSlot = root.querySelector<HTMLElement>(".rr-run-slot")!;
+const runBar = runSlot.querySelector<HTMLElement>(".rr-run")!;
 const runTitle = root.querySelector<HTMLElement>(".rr-run-title")!;
 const runState = root.querySelector<HTMLElement>(".rr-run-state")!;
 const foot = root.querySelector<HTMLElement>(".rr-foot-slot")!;
+const slack = root.querySelector<HTMLElement>(".rr-end-slack")!;
 const printer = root.querySelector<HTMLElement>(".rr-printer")!;
 const state = printer.querySelector<HTMLElement>(".rr-pstate")!;
 const doing = printer.querySelector<HTMLElement>(".rr-pdoing")!;
@@ -56,43 +58,82 @@ let lastReveal = -Infinity;
 let lastAppend: number | undefined;
 let scheduled = false;
 let pinned = true;
+let followTop = 0;
 const later = (ms: number) => window.setTimeout(schedule, ms);
 
 body.addEventListener("scroll", () => {
   updateRunStrip();
-  pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+  pinned = body.scrollTop >= followTop - 2;
+  body.classList.toggle("is-snapped", Math.abs(body.scrollTop - followTop) <= 1);
   if (pinned) jump.classList.remove("show");
 });
 addEventListener("resize", () => {
+  updateWrappedResults(list);
   if (pinned) scrollToEnd();
   else updateRunStrip();
 });
+const printerSize = new ResizeObserver(() => {
+  body.style.setProperty("--rr-printer-height", `${printer.offsetHeight}px`);
+  if (pinned) scrollToEnd();
+});
+printerSize.observe(printer);
 
-function updateRunStrip(): number {
-  const scrolledPastTitle = body.getBoundingClientRect().top - head.querySelector("h1")!.getBoundingClientRect().top;
-  runSlot.hidden = scrolledPastTitle < 0;
-  return scrolledPastTitle;
+function updateRunStrip(): void {
+  const scrolledPastHead = body.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
+  runSlot.hidden = scrolledPastHead < 0;
+  if (!runSlot.hidden) body.style.setProperty("--rr-run-height", `${runBar.offsetHeight}px`);
 }
 
 function scrollToEnd(): void {
-  body.scrollTop = body.scrollHeight;
-  const scrolledPastTitle = updateRunStrip();
-  if (runSlot.hidden || root.classList.contains("rr-settled")) return;
+  jump.classList.remove("show");
+  body.classList.add("is-snapped");
+  const bodyTop = body.getBoundingClientRect().top;
+  const offset = (element: Element) => element.getBoundingClientRect().top - bodyTop + body.scrollTop;
+  const finished = root.classList.contains("rr-settled");
+  const blocks = [...list.querySelectorAll<HTMLLIElement>(":scope > li"), ...foot.querySelectorAll<HTMLElement>(
+    ".rr-sum, .rr-foot dl > div, .rr-foot tr, .rr-grand, .rr-stamp, .rr-barcode, .rr-fine",
+  )];
+  const end = offset(slack) + parseFloat(getComputedStyle(body).paddingBottom);
+  const naturalTop = Math.max(0, Math.ceil(end - body.clientHeight));
 
-  // The tape has room below the last entry. Spend a little of it aligning the top edge.
-  const edge = body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).scrollPaddingTop);
-  const topRow = Array.from(list.children).find((row) => row.getBoundingClientRect().bottom > edge);
-  if (!topRow) return;
-  const overlap = edge - topRow.getBoundingClientRect().top;
-  if (overlap > 0 && overlap <= 20) {
-    body.scrollTop -= Math.min(overlap, Math.floor(scrolledPastTitle));
+  // Leave room to scroll past a partial block while still showing the end of the tape.
+  const tallest = blocks.reduce((height, block) => Math.max(height, block.offsetHeight), 0);
+  slack.style.setProperty("--rr-end-slack", `${naturalTop > 0 ? tallest + 1 : 0}px`);
+  body.scrollTop = naturalTop;
+  updateRunStrip();
+
+  let target = body.scrollTop;
+  if (!runSlot.hidden) {
+    const inset = parseFloat(getComputedStyle(body).scrollPaddingTop);
+    const edge = target + inset;
+    const partial = blocks.find((block) => offset(block) < edge && offset(block) + block.offsetHeight > edge);
+    if (partial) {
+      const reveal = Math.floor(offset(partial) - inset);
+      const hide = Math.ceil(offset(partial) + partial.offsetHeight - inset);
+      const last = list.lastElementChild as HTMLElement | null;
+      const minimum = last ? offset(last) + last.offsetHeight + 16 - body.clientHeight : 0;
+      const canReveal = !finished && reveal >= Math.max(0, minimum);
+      const canHide = hide <= body.scrollHeight - body.clientHeight && (finished || partial !== last);
+      if (canReveal && (!canHide || target - reveal <= hide - target)) target = reveal;
+      else if (canHide) target = hide;
+    }
   }
+  if (finished) {
+    // Make the snapped completion position the actual scroll limit, including on the first paint.
+    slack.style.setProperty("--rr-end-slack", `${Math.max(0, target - naturalTop)}px`);
+  }
+  body.scrollTop = target;
+  followTop = body.scrollTop;
+  updateRunStrip();
 }
 
 // Keep newly opened failure details inside the visible tape.
 body.addEventListener("toggle", (e) => {
   const d = e.target as HTMLElement;
-  if (d instanceof HTMLDetailsElement && d.open) { d.style.scrollMarginBottom = "24px"; d.scrollIntoView({ block: "nearest" }); }
+  if (d instanceof HTMLDetailsElement && d.matches(".rr-more")) {
+    if (pinned) scrollToEnd();
+    else if (d.open) d.scrollIntoView({ block: "nearest" });
+  }
 }, true);
 jump.addEventListener("click", () => {
   pinned = true;
@@ -168,9 +209,11 @@ function render() {
   if (state.textContent !== label) state.textContent = label;
   doing.textContent = jammed ? (reconnecting ? "Reconnecting…" : "Connection closed") : activity ?? "";
   doing.title = doing.textContent;
+  const justFinished = done && !root.classList.contains("rr-settled");
   printer.hidden = done;
   printer.classList.toggle("is-jammed", jammed);
   printer.classList.toggle("is-live", !jammed && !done);
+  const printingChanged = root.classList.contains("rr-printing") !== printing;
   root.classList.toggle("rr-printing", printing);
   root.classList.toggle("rr-settled", done);
   updateCount();
@@ -180,7 +223,7 @@ function render() {
   if (runTitle.textContent !== parts.title) runTitle.textContent = parts.title;
   const compactState = done ? runStatus(receipt) : jammed ? label : "Live";
   if (runState.textContent !== compactState) runState.textContent = compactState;
-  root.style.setProperty("--rr-gutter", `${parts.gutterWidth}px`);
+  root.style.setProperty("--rr-lane-spans", String(parts.laneSpans));
   const headChanged = head.innerHTML !== parts.head;
   if (headChanged) head.innerHTML = parts.head;
   const nextFoot = done ? footHtml(receipt, { timeZone: cfg.timeZone }, false) : "";
@@ -241,7 +284,8 @@ function render() {
   }
   const empty = root.querySelector<HTMLElement>(".rr-empty");
   if (empty) empty.hidden = parts.rows.length > 0;
-  if (wasPinned && (changed || done)) scrollToEnd();
+  if (changed || printingChanged) updateWrappedResults(list);
+  if (justFinished || (wasPinned && (changed || printingChanged))) scrollToEnd();
   else {
     updateRunStrip();
     if (!wasPinned && step.now.length) jump.classList.add("show");

@@ -1,5 +1,5 @@
 import type { Receipt } from "./types.ts";
-import { esc, footHtml, renderParts, rowsHtml, runStrip, type RenderOptions } from "./render.ts";
+import { esc, footHtml, renderParts, rowsHtml, updateWrappedResults, type RenderOptions } from "./render.ts";
 import { renderTranscript } from "./text.ts";
 import { RECEIPT_CSS } from "./styles.ts";
 
@@ -14,7 +14,9 @@ export const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u00
 
 /** Progressive enhancement for the static receipt: theme toggle, replay, keyboard scroll. Works without it. */
 const ENHANCE_JS = String.raw`(function(){
+var updateWrappedResults=${updateWrappedResults.toString()};
 var root=document.querySelector('.rr'),body=root.querySelector('.rr-body'),list=root.querySelector('.rr-list');
+if(list){updateWrappedResults(list);window.addEventListener("resize",function(){updateWrappedResults(list);});}
 var tools=document.querySelector('.rr-tools');tools.hidden=false;
 var theme=document.getElementById('rr-theme');
 theme.addEventListener('click',function(){var dark=root.getAttribute('data-theme')==='dark'||(root.getAttribute('data-theme')!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);root.setAttribute('data-theme',dark?'light':'dark');theme.setAttribute('aria-pressed',String(!dark));});
@@ -29,7 +31,7 @@ replay.addEventListener('click',function(){
   (function next(){
     if(i)rows[i-1].classList.remove('enter');
     if(i>=rows.length){foot.hidden=false;root.classList.remove('rr-printing');if(foot.querySelector('.rr-stamp'))root.classList.add('rr-finished');return;}
-    var r=rows[i++];r.hidden=false;r.classList.add('enter');
+    var r=rows[i++];r.hidden=false;r.classList.add('enter');updateWrappedResults(list);
     body.scrollTop=body.scrollHeight;
     timer=setTimeout(next,reduce?0:(r.classList.contains('rr-phase')?180:520));
   })();
@@ -39,7 +41,7 @@ body.addEventListener('keydown',function(e){if(e.target!==body)return;if(e.key==
 
 /** A complete, self-contained HTML receipt. Loads nothing from the network (enforced by its CSP). */
 export function renderReceiptHtml(receipt: Receipt, opts: HtmlOptions = {}): string {
-  const parts = renderParts(receipt, opts);
+  const parts = renderParts(receipt, opts, true);
   const theme = opts.theme && opts.theme !== "auto" ? ` data-theme="${opts.theme}"` : "";
   const maxH = opts.maxHeight ? `--rr-max:${opts.maxHeight}px;` : "--rr-max:none;";
   const title = `Run receipt — ${receipt.task || receipt.sessionId}`;
@@ -58,11 +60,10 @@ export function renderReceiptHtml(receipt: Receipt, opts: HtmlOptions = {}): str
 <style>${RECEIPT_CSS}</style>
 </head>
 <body class="rr-page">
-<div class="rr${receipt.working ? "" : " rr-finished"}"${theme} style="${maxH}--rr-gutter:${parts.gutterWidth}px">
+<div class="rr${receipt.working ? "" : " rr-finished"}"${theme} style="${maxH}--rr-lane-spans:${parts.laneSpans}">
 <section class="rr-tape" aria-label="Run receipt">
 <div class="rr-body${opts.maxHeight ? "" : " rr-body-full"}" tabindex="0" role="region" aria-label="Run log">
 ${parts.head}
-${runStrip(receipt)}
 ${list}
 ${footHtml(receipt, opts)}
 </div>
