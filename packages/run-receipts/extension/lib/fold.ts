@@ -289,6 +289,9 @@ export function foldReceipt(streams: SessionStream[], options: FoldOptions = {})
           }
           break;
         case "usage.recorded": {
+          const child = d.owner?.callId && childOfCall.get(`${sid}:${d.owner.callId}`);
+          // A child with its own stream supplies this usage. An unreadable child can have an empty stream.
+          if (child && factsBySession.get(child)?.length) break;
           const u = d.usage ?? {};
           totals.inputTokens += Number(u.inputTokens ?? 0) || 0;
           totals.outputTokens += Number(u.outputTokens ?? 0) || 0;

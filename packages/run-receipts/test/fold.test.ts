@@ -25,6 +25,20 @@ test("golden: recorded eve run (parent + 2 sub-agent sessions) → receipt JSON 
   golden("coding-run.transcript.txt", renderTranscript(receipt, UTC));
 });
 
+test("sub-agent usage is counted once in the coding run", () => {
+  const { inputTokens, outputTokens } = foldReceipt(loadDir("coding-run")).totals;
+  assert.deepEqual([inputTokens, outputTokens], [14_410, 816]);
+});
+
+test("sub-agent usage falls back to each unread child's parent rollup", () => {
+  const [root, reviewer, docs] = loadDir("coding-run");
+  assert.ok(root && reviewer && docs);
+  for (const streams of [[root], [root, reviewer], [root, { ...docs, records: [] }]]) {
+    const { inputTokens, outputTokens } = foldReceipt(streams).totals;
+    assert.deepEqual([inputTokens, outputTokens], [14_410, 816]);
+  }
+});
+
 test("golden: probe run recorded from eve dev", () => {
   const receipt = foldReceipt(loadDir("probe"), { final: true });
   golden("probe.transcript.txt", renderTranscript(receipt, UTC));

@@ -421,8 +421,8 @@
       "test/invoice.test.js"
     ],
     "durationMs": 804,
-    "inputTokens": 15679,
-    "outputTokens": 996,
+    "inputTokens": 14410,
+    "outputTokens": 816,
     "models": [
       "run-receipts-demo/scripted-coding-run",
       "run-receipts-demo/scripted-docs",

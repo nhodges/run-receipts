@@ -41,6 +41,6 @@ Changed       README.md, src/invoice.js, src/money.js
 Only read     src/format.js, test/invoice.test.js
 Lines         +23 -6
 Failed steps  1 · warnings 0
-Tokens        15679 in / 996 out
+Tokens        14410 in / 816 out
 Model         run-receipts-demo/scripted-coding-run, run-receipts-demo/scripted-docs, run-receipts-demo/scripted-reviewer
 Outcome       completed

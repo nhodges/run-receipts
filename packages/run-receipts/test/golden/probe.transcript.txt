@@ -21,6 +21,6 @@ Agents        Probe, Tester, Docs
 Changed       src/price.js, tester.txt
 Lines         +2 -1
 Failed steps  0 · warnings 0
-Tokens        2819 in / 179 out
+Tokens        2661 in / 166 out
 Model         eve-mock/model
 Outcome       completed
