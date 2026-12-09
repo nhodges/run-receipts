@@ -31,6 +31,7 @@ jobs:
       - run: pnpm --filter run-receipts typecheck
       - run: pnpm --filter run-receipts test
       - run: pnpm --filter coding-agent typecheck
+      - run: pnpm eval
       - name: example run (scripted model, real tools)
         run: pnpm --filter coding-agent demo
       - name: pack the tarball and install it into a clean project
