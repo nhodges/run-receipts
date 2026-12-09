@@ -1,5 +1,7 @@
 # Run Receipts
 
+[![CI](https://github.com/nhodges/run-receipts/actions/workflows/ci.yml/badge.svg)](https://github.com/nhodges/run-receipts/actions/workflows/ci.yml)
+
 **See what your eve agent is doing, and why a run failed.** Run Receipts is an [eve](https://eve.dev) extension that turns an agent run into an activity log: one row per step, sub-agent lanes that branch off and come back, failures in red with the failing test names. When the run ends you keep an offline record of it.
 
 - **Watch it live.** Rows appear as eve records events, so you can follow the agent and its sub-agents while they work.
@@ -23,8 +25,11 @@ It's built from eve's own session stream (stream v27): what eve recorded and wha
 
 ## Install and use (3 steps)
 
+You need Node.js 24+, pnpm 10, and an existing eve agent project. If you don't have an eve agent project, you can run the example with `pnpm demo` after building the clone as shown in [The example](#the-example).
+
+**Step 1.** From the root of your eve agent project, clone and build Run Receipts, then add it to that project (not on npm yet, so build it from this repo).
+
 ```bash
-# 1. add the package to your eve agent (not on npm yet, so build it from this repo)
 git clone https://github.com/nhodges/run-receipts && (cd run-receipts && pnpm install && pnpm build)
 pnpm add link:./run-receipts/packages/run-receipts
 ```
@@ -44,7 +49,7 @@ pnpm exec eve dev
 
 Open the live URL while the agent works. When each turn ends, `.run-receipts/` holds `<sessionId>.html` (the receipt), `.txt` (the transcript) and `.json` (the folded data).
 
-**No extension?** The CLI works against any running eve app, and against recorded streams:
+**No extension?** The CLI works against any running eve app, and against recorded streams. Add `--agent Atlas` to `fetch` or `render` to match the example's main agent name.
 
 ```bash
 node run-receipts/packages/run-receipts/dist/cli.mjs watch http://127.0.0.1:2000 <sessionId>   # live view of that run on 127.0.0.1:4747, no install in the agent
@@ -73,7 +78,7 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 - **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind the row's red badge: the row stays one line until you click the badge. The transcript prints them under the row.
 - **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into; the receipt and transcript show it, the live view keeps rows to one line and leaves it out. Notes left with `receipts__note` and the final reply (a *wrapped up* row) show everywhere.
 - **Agents and times.** Boxed agent codes match their lane’s stroke pattern. Each line starts with a 24-hour timestamp, and results such as line changes or test counts sit on the right.
-- **Live header.** The live view says *Working* while a step is in flight and the count of rows on screen between steps. Rows that arrive together appear one at a time.
+- **Live header.** The printer bar reads **PRINTING** while a step is active or a new row is settling, and **LIVE** between steps. When the run finishes, the receipt shows its outcome, such as **COMPLETED**. New rows that arrive together appear one at a time.
 - **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated: typed records by their eve position, raw wire lines by content. The live view reconnects after a dropped stream without duplicating rows.
 
 ## Sharing and access (read before you post a receipt)

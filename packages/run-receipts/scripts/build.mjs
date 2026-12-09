@@ -1,7 +1,7 @@
 // Bundle the browser live client into a string module the extension can serve inline,
 // and build the core library + CLI for use outside eve.
 import { build } from "esbuild";
-import { writeFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 
 const step = process.argv[2] ?? "all";
 
@@ -35,5 +35,15 @@ await build({
   outfile: "dist/cli.mjs",
   banner: { js: "#!/usr/bin/env node" },
 });
-console.log("built dist/core.mjs and dist/cli.mjs");
+const readme = await readFile(new URL("../../../README.md", import.meta.url), "utf8");
+const raw = "https://raw.githubusercontent.com/nhodges/run-receipts/main/";
+const blob = "https://github.com/nhodges/run-receipts/blob/main/";
+const packageReadme = readme
+  .replace(/(!?\[[^\]\n]*\]\()((?:docs|examples)\/)/g, (_, prefix, path) => {
+    return prefix + (prefix.startsWith("!") ? raw : blob) + path;
+  })
+  .replace(/(\b(?:src|srcset)=")((?:docs|examples)\/)/g, `$1${raw}$2`);
+await writeFile("README.md", packageReadme);
+await copyFile(new URL("../../../LICENSE", import.meta.url), "LICENSE");
+console.log("built dist/core.mjs and dist/cli.mjs and staged README.md and LICENSE");
 }

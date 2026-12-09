@@ -19,6 +19,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter run-receipts build
+      - name: check package README and license
+        working-directory: packages/run-receipts
+        run: |
+          npm pack --dry-run --json | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const [{ files }] = JSON.parse(readFileSync(0, "utf8"));
+            for (const name of ["README.md", "LICENSE"]) {
+              if (!files.some(({ path }) => path === name)) throw new Error(`Missing ${name} from npm package`);
+            }
+          '
       - run: pnpm --filter run-receipts typecheck
       - run: pnpm --filter run-receipts test
       - run: pnpm --filter coding-agent typecheck

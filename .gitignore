@@ -1,5 +1,7 @@
 node_modules/
 dist/
+/packages/run-receipts/README.md
+/packages/run-receipts/LICENSE
 .eve/
 .run-receipts/
 .demo-workspace/

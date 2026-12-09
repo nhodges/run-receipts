@@ -27,7 +27,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "exports": {
     ".": {
@@ -39,7 +40,7 @@
       "default": "./dist/tools/index.mjs"
     },
     "./core": {
-      "types": "./extension/lib/index.ts",
+      "types": "./dist/extension/lib/index.d.ts",
       "default": "./dist/core.mjs"
     }
   },
