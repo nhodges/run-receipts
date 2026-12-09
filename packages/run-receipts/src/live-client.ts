@@ -1,8 +1,8 @@
 // Browser side of the live view. Bundled into one inline script by scripts/build.mjs.
 // It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
-import { footHtml, joinAgentNames, lineCount, renderParts, resultLabel, runStatus } from "../extension/lib/render.ts";
+import { footHtml, joinAgentNames, lineCount, renderParts, runStatus } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
-import { connectionView, headerStatus, isInstant, isRefusal, isSettling, refusalText, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
+import { connectionView, headerStatus, isInstant, isRefusal, isSettling, printerFailure, refusalText, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
 import type { Receipt } from "../extension/lib/types.ts";
 
 interface LiveConfig {
@@ -19,6 +19,7 @@ const root = document.querySelector<HTMLElement>(".rr")!;
 const body = root.querySelector<HTMLElement>(".rr-body")!;
 const list = root.querySelector<HTMLOListElement>(".rr-list")!;
 const head = root.querySelector<HTMLElement>(".rr-head-slot")!;
+const runSlot = root.querySelector<HTMLElement>(".rr-run-slot")!;
 const runTitle = root.querySelector<HTMLElement>(".rr-run-title")!;
 const runState = root.querySelector<HTMLElement>(".rr-run-state")!;
 const foot = root.querySelector<HTMLElement>(".rr-foot-slot")!;
@@ -58,15 +59,32 @@ let pinned = true;
 const later = (ms: number) => window.setTimeout(schedule, ms);
 
 body.addEventListener("scroll", () => {
+  updateRunStrip();
   pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
   if (pinned) jump.classList.remove("show");
 });
 addEventListener("resize", () => {
   if (pinned) scrollToEnd();
+  else updateRunStrip();
 });
+
+function updateRunStrip(): void {
+  runSlot.hidden = head.getBoundingClientRect().bottom > body.getBoundingClientRect().top;
+}
 
 function scrollToEnd(): void {
   body.scrollTop = body.scrollHeight;
+  updateRunStrip();
+  if (runSlot.hidden || root.classList.contains("rr-settled")) return;
+
+  // The tape has room below the last entry. Spend a little of it aligning the top edge.
+  const edge = runSlot.firstElementChild!.getBoundingClientRect().bottom + 8;
+  const topRow = Array.from(list.children).find((row) => row.getBoundingClientRect().bottom > edge);
+  if (!topRow) return;
+  const overlap = edge - topRow.getBoundingClientRect().top;
+  if (overlap > 0 && overlap <= 20) {
+    body.scrollTop -= Math.min(overlap, body.scrollTop - head.offsetHeight);
+  }
 }
 
 // Keep newly opened failure details inside the visible tape.
@@ -132,10 +150,7 @@ function render() {
   visibleEvents = entries.filter((e) => e.kind !== "open").length;
   const active = entries.findLast((e) => e.status === "running" && e.kind !== "ask");
   const newest = entries.at(-1);
-  const failed = entries.filter((e) => e.status === "failed").length;
-  const lastTest = entries.findLast((e) => e.kind === "test" && e.status !== "running");
-  const testFailure = lastTest?.status === "failed" ? resultLabel(lastTest) : "";
-  failure = /^\d+\/\d+ FAIL$/.test(testFailure) ? testFailure : failed ? `${failed} FAIL` : "";
+  failure = printerFailure(entries);
   const status = headerStatus({
     done,
     running: Boolean(active),
@@ -195,11 +210,12 @@ function render() {
       cur.el.firstElementChild!.outerHTML = row.gutter;
       cur.gutter = row.gutter;
     }
+    const cls = row.branch ? row.cls + " branch-arrival" : row.cls;
     const settling = !done && !isNew && !row.cls.includes("k-fork") && isSettling(now - cur.born);
     if (!settling) {
-      if (cur.cls !== row.cls) {
-        cur.el.className = row.cls + (cur.el.classList.contains("enter") ? " enter" : "");
-        cur.cls = row.cls;
+      if (cur.cls !== cls) {
+        cur.el.className = cls + (cur.el.classList.contains("enter") ? " enter" : "");
+        cur.cls = cls;
       }
       if (cur.main !== row.main) {
         // Preserve disclosure state across updates to the same line.
@@ -224,7 +240,10 @@ function render() {
   const empty = root.querySelector<HTMLElement>(".rr-empty");
   if (empty) empty.hidden = parts.rows.length > 0;
   if (wasPinned && (changed || done)) scrollToEnd();
-  else if (!wasPinned && step.now.length) jump.classList.add("show");
+  else {
+    updateRunStrip();
+    if (!wasPinned && step.now.length) jump.classList.add("show");
+  }
 }
 
 function connectionStatus(text: string, retry = false): void {

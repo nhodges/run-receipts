@@ -1,3 +1,6 @@
+import { resultLabel } from "./render.ts";
+import type { Entry } from "./types.ts";
+
 // What the live page tells the viewer about its connection and the run's pace. Pure, so it is tested without a browser.
 
 export const RETRY_BUDGET = 20;
@@ -67,4 +70,17 @@ export function revealStep(shown: ReadonlySet<string>, ids: readonly string[], f
   const pending = ids.filter((id) => !shown.has(id));
   if (first || pending.length <= 1) return { now: pending, later: 0 };
   return { now: [pending[0]!], later: pending.length - 1 };
+}
+
+export function printerFailure(entries: readonly Entry[]): string {
+  const failed = entries.filter((e) => e.status === "failed").length;
+  if (!failed) return "";
+  const lastTestIndex = entries.findLastIndex((e) => e.kind === "test" && e.status !== "running");
+  const lastTest = entries[lastTestIndex];
+  if (lastTest?.status === "done") {
+    const newerFailures = entries.slice(lastTestIndex + 1).filter((e) => e.status === "failed").length;
+    return newerFailures ? `${newerFailures} FAIL` : `${failed} prior fail${failed === 1 ? "" : "s"}`;
+  }
+  const testFailure = lastTest?.status === "failed" ? resultLabel(lastTest) : "";
+  return /^\d+\/\d+ FAIL$/.test(testFailure) ? testFailure : `${failed} FAIL`;
 }

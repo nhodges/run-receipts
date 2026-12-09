@@ -92,25 +92,38 @@ export function itemsOf(receipt: Receipt): Item[] {
 }
 
 /** Lane columns and each lane's fork row, own rows and merge row over the item list. */
-export function layoutLanes(receipt: Receipt, items: Item[]): { lanes: LaneGeo[]; cols: number } {
-  const idx = (pred: (e: Entry) => boolean) => items.findIndex((it) => it.type === "entry" && pred(it.entry));
+export function layoutLanes(receipt: Receipt, items: Item[]): { lanes: LaneGeo[]; cols: number; pending: Map<Chip, number> } {
+  const rowById = new Map(items.flatMap((it, i) => it.type === "entry" ? [[it.entry.id, i] as const] : []));
   const rowsOf = (lane: string) => items.flatMap((it, i) => (it.type === "entry" && it.entry.lane === lane ? [i] : []));
   const lanes: LaneGeo[] = [{ id: "main", col: 0, fork: -1, nodes: rowsOf("main"), merge: -1 }];
-  const occupied: Array<[number, number, number]> = []; // [col, start, end]
-  let cols = 1;
-  for (const l of receipt.lanes) {
-    const fork = idx((e) => e.id === l.forkEntry);
-    if (fork < 0) continue;
-    const merge = l.mergeEntry ? idx((e) => e.id === l.mergeEntry) : -1;
-    const nodes = rowsOf(l.id).filter((i) => i > fork && (merge < 0 || i < merge));
-    const end = merge >= 0 ? merge : receipt.working ? Infinity : Math.max(fork + 1, nodes[nodes.length - 1] ?? 0);
-    let col = 1;
-    while (occupied.some(([c, s, e]) => c === col && !(end < s || fork > e))) col++;
-    occupied.push([col, fork, end]);
-    cols = Math.max(cols, col + 1);
-    lanes.push({ id: l.id, col, fork, nodes, merge });
+  const pending = new Map<Chip, number>();
+  const ends = [Infinity]; // Column zero belongs to the main lane.
+  const reserve = (fork: number, end: number) => {
+    const free = ends.findIndex((last) => last < fork);
+    const col = free < 0 ? ends.length : free;
+    ends[col] = end;
+    return col;
+  };
+
+  for (const [fork, item] of items.entries()) {
+    if (item.type !== "entry" || item.entry.kind !== "fork") continue;
+    const children = receipt.lanes.filter((lane) => lane.forkEntry === item.entry.id);
+    for (const chip of item.entry.chips) {
+      if (chip.kind !== "agent") continue;
+      const index = children.findIndex((lane) => lane.agent === chip.agent);
+      if (index < 0) pending.set(chip, reserve(fork, Infinity));
+      else addLane(children.splice(index, 1)[0]!);
+    }
+    for (const lane of children) addLane(lane);
+
+    function addLane(lane: Receipt["lanes"][number]) {
+      const merge = rowById.get(lane.mergeEntry ?? "") ?? -1;
+      const nodes = rowsOf(lane.id).filter((i) => i > fork && (merge < 0 || i < merge));
+      const end = merge >= 0 ? merge : receipt.working ? Infinity : nodes.at(-1) ?? fork;
+      lanes.push({ id: lane.id, col: reserve(fork, end), fork, nodes, merge });
+    }
   }
-  return { lanes, cols };
+  return { lanes, cols: ends.length, pending };
 }
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -141,7 +154,9 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, offline = true): 
   const lastTest = [...r.entries].reverse().find((e) => e.kind === "test" && e.badge);
   const prs = r.entries.flatMap((e) => e.chips.filter((c) => c.kind === "pr").map((c) => c.label));
   const failedSteps = t.failed ? `${t.failed} failed step${t.failed === 1 ? "" : "s"} along the way` : "";
-  const summary = separated([cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", failedSteps, ...prs]);
+  const summaryDetails = [lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", failedSteps, ...prs]
+    .filter(Boolean).map((part) => `<span>${esc(part)}</span>`).join(" ");
+  const summary = esc(cap(status)) + (summaryDetails ? `<span class="rr-sum-details">${summaryDetails}</span>` : "");
   const body = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt>${leader}<dd>${esc(v)}</dd></div>`).join("");
   const agentRows = r.agents.map((agent) => {
     const steps = r.entries.filter((e) => e.agent === agent.id && e.kind !== "open").length;
@@ -205,10 +220,10 @@ function agentMarks(receipt: Receipt, lanes: LaneGeo[]): Map<string, string> {
   }));
 }
 
-function itemHtml(item: Chip, marks: Map<string, string>): string {
+function itemHtml(item: Chip, marks: Map<string, string>, pending: Map<Chip, number>): string {
   const mark = item.agent && marks.get(item.agent);
   if (mark) return mark;
-  if (item.kind === "agent") return agentMark(item.label, agentCode(item.label), "pending");
+  if (item.kind === "agent") return agentMark(item.label, agentCode(item.label), pattern(pending.get(item) ?? 1));
   const href = safeHref(item.href);
   const title = item.title && item.title !== item.label ? ` title="${esc(item.title)}"` : "";
   const body = `${item.kind === "cmd" ? "$ " : ""}${esc(item.label)}`;
@@ -222,8 +237,8 @@ export function joinAgentNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, marks = agentMarks(receipt, layoutLanes(receipt, itemsOf(receipt)).lanes)): string {
-  const chips = e.chips.map((item) => itemHtml(item, marks));
+export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, layout = layoutLanes(receipt, itemsOf(receipt)), marks = agentMarks(receipt, layout.lanes)): string {
+  const chips = e.chips.map((item) => itemHtml(item, marks, layout.pending));
   const bits = [
     `<span class="rr-sr">${esc(KIND_LABEL[e.kind] ?? "Entry")}: </span>`,
     marks.get(e.agent) ?? "",
@@ -250,6 +265,7 @@ interface RowPart {
   key: string;
   cls: string;
   entry?: string;
+  branch?: boolean;
   gutter: string;
   main: string;
 }
@@ -283,17 +299,24 @@ export function tapeHead(receipt?: Receipt, opts: RenderOptions = {}): string {
 
 export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyParts {
   const items = itemsOf(receipt);
-  const { lanes, cols } = layoutLanes(receipt, items);
+  const layout = layoutLanes(receipt, items);
+  const { lanes, cols, pending } = layout;
   const marks = agentMarks(receipt, lanes);
   const brackets: string[][] = items.map(() => []);
   for (const lane of lanes.slice(1)) {
     const last = lane.nodes.at(-1) ?? lane.fork;
     const end = lane.merge >= 0 ? lane.merge : last;
-    if (end === lane.fork) continue;
     for (let i = lane.fork; i <= end; i++) {
       const kind = i === lane.fork ? "start" : i === lane.merge ? "end" : lane.nodes.includes(i) ? "node" : "thru";
       const tip = i === last && lane.merge < 0 ? " tip" : "";
       brackets[i]!.push(`<i class="rr-bracket ${pattern(lane.col)} ${kind}${tip}" style="--lane-x:${lane.col * LANE_GAP}px"></i>`);
+    }
+  }
+  for (const [i, item] of items.entries()) {
+    if (item.type !== "entry") continue;
+    for (const chip of item.entry.chips) {
+      const col = pending.get(chip);
+      if (col !== undefined) brackets[i]!.push(`<i class="rr-bracket ${pattern(col)} start tip" style="--lane-x:${col * LANE_GAP}px"></i>`);
     }
   }
   const rows = items.map((it, i): RowPart => {
@@ -301,7 +324,7 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
     if (it.type === "phase") return { key: `phase:${it.phase}:${i}`, cls: "rr-phase", gutter, main: `<h2>${esc(it.phase)}</h2>` };
     const e = it.entry;
     const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, { ...opts, clock24: true }))}</time>` : "";
-    return { key: e.id, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, gutter, main: time + entryHtml(e, receipt, opts, marks) };
+    return { key: e.id, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, branch: e.lane !== "main" || e.kind === "fork", gutter, main: time + entryHtml(e, receipt, opts, layout, marks) };
   });
   return { head: tapeHead(receipt, opts), title: tapeTitle(receipt), rows, gutterWidth: gutterWidthFor(cols) };
 }

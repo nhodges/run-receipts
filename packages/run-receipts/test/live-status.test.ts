@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionView, headerStatus, isInstant, isRefusal, isSettling, refusalText, RETRY_BUDGET, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
+import { connectionView, headerStatus, isInstant, isRefusal, isSettling, printerFailure, refusalText, RETRY_BUDGET, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
+
+import { foldReceipt } from "../extension/lib/fold.ts";
+import { loadDir } from "./helpers.ts";
 
 test("a refusal (bad or missing session) stops at once with the server's message", () => {
   assert.equal(isRefusal(404), true);
@@ -65,4 +68,11 @@ test("rows of one snapshot are revealed one at a time; the first snapshot is sho
   // a single new row needs no queue; a row inserted mid-list is still found
   assert.deepEqual(revealStep(new Set(["a", "c"]), ["a", "b", "c"], false), { now: ["b"], later: 0 });
   assert.deepEqual(revealStep(new Set(ids), ids, false), { now: [], later: 0 });
+});
+
+test("the printer labels old failures after a passing test", () => {
+  const { entries } = foldReceipt(loadDir("coding-run"), { final: true });
+  const passed = entries.findIndex((e) => e.kind === "test" && e.status === "done");
+  assert.equal(printerFailure(entries.slice(0, passed)), "2/9 FAIL");
+  assert.equal(printerFailure(entries.slice(0, passed + 1)), "1 prior fail");
 });

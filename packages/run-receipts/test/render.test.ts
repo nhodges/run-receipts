@@ -101,11 +101,19 @@ test("a fork has boxed agent codes before the child lanes arrive", () => {
   const entries = full.entries.slice(0, full.entries.indexOf(fork) + 1);
   const { rows } = renderParts({ ...full, working: true, entries });
   const row = rows.find((r) => r.entry === fork.id)!;
-  assert.doesNotMatch(row.gutter, /rr-bracket/);
-  const pending = renderParts({ ...full, working: true, entries: [
+  assert.match(row.gutter, /solid start tip/);
+  assert.match(row.gutter, /dashed start tip/);
+  const pending = renderParts({ ...full, working: true, agents: full.agents.slice(0, 1), lanes: [], entries: [
     ...entries.slice(0, -1), { ...fork, chips: fork.chips.map((chip) => ({ ...chip, agent: undefined })) },
   ] }).rows.find((r) => r.entry === fork.id)!;
-  assert.match(pending.main, /rr-code pending"[^>]*>RV<.* and <span class="rr-code pending"[^>]*>DC</);
+  assert.match(pending.main, /rr-code solid"[^>]*>RV<.* and <span class="rr-code dashed"[^>]*>DC</);
+  assert.equal(pending.gutter, row.gutter);
+
+  const firstChild = full.entries.find((entry) => entry.lane !== "main")!;
+  const beforeChild = full.entries.slice(0, full.entries.indexOf(firstChild));
+  const rowsAt = (entries: typeof beforeChild) => renderParts({ ...full, working: true, entries }).rows;
+  assert.ok(rowsAt(beforeChild).slice(rows.findIndex((r) => r.entry === fork.id) + 1).every((r) => !r.gutter.includes("rr-bracket")));
+  assert.match(rowsAt([...beforeChild, firstChild]).at(-1)!.gutter, /node tip/);
 });
 
 test("third and fourth concurrent lanes use dotted and double strokes", () => {
@@ -239,7 +247,7 @@ test("an unknown time zone falls back to the host zone instead of throwing", asy
 
 test("outcome line notes failed steps that happened earlier in a completed run", () => {
   const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }), { timeZone: "UTC" });
-  assert.match(html, /Completed ·&nbsp;tests: 9 passed ·&nbsp;1 failed step along the way/);
+  assert.match(html, /Completed<span class="rr-sum-details"><span>tests: 9 passed<\/span> <span>1 failed step along the way<\/span>/);
 });
 
 test("token access: an empty ?token= does not shadow a valid Bearer header", () => {
