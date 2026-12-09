@@ -131,7 +131,9 @@ node examples/coding-agent/scripts/demo.mjs --pace 0            # as fast as it 
 
 ### A real run
 
-Claude Fable 5.2 drove Eve through an unscripted checkout fix. It edited the shop’s code, passed all five tests, and opened a real GitHub pull request in one Eve user turn with a reviewer sub-agent. The run took 85.214 seconds and used 12 model calls, 97,126 input tokens, and 6,828 output tokens. Eve reached the model through a loopback Chat Completions adapter in front of a signed-in personal CLI lane. The example needs no hosted API key because it routes through the CLI you are signed into. The shop and its planted bug were written for this demo. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3) · [Example and reproduction steps](examples/real-run)
+Claude Fable 5.2 fixed the demo shop’s checkout bug in one hands-off Eve turn. It reproduced one failure out of five shop tests, then passed all five. The turn took 107.941 seconds and used 11 model calls, 99,535 input tokens, and 5,250 output tokens through the local adapter. The session ended without opening a PR. Both publish attempts were refused because the fresh checkout had `package.json` at mode `0600` and the publisher requires `0644`. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [Run timeline](docs/real-run/timeline.txt) · [Per-call usage](docs/real-run/adapter-usage.jsonl) · [Example and reproduction steps](examples/real-run)
+
+PRs #1 and #2 were closed as superseded. PR #3 remains open from the earlier, operator-assisted run in which the operator moved empty directories out of the shop mid-turn. [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3)
 
 ## Develop
 

@@ -1,0 +1,27 @@
+This directory records the single hands-off Brief F attempt on commit
+d9a91dd8b6201c6f13b7da58ea4d772017b2bbe8. The issue submission was the
+only session start. Between submission and the end of the turn, the
+operator ran no commands against the session or shop. The runner's
+Python observer only read the session response and receipt and checked
+whether the Eve process was alive. See timeline.txt for the commands
+and UTC timestamps.
+
+The receipt HTML, JSON and transcript are byte-for-byte copies of the
+generated artifacts. In timeline.txt, <attempt-directory> replaces the
+absolute host path to the per-attempt scratch directory, which held
+the disposable shop checkout, its separate Git directory and the
+runner's session response, logs and raw receipt copies.
+adapter-usage.jsonl contains the adapter's original per-call JSON
+lines, excluding the listener startup line.
+
+The turn finished after fixing the checkout bug and passing all five
+shop tests. No PR opened. The clone ran under umask 077 and checked out
+package.json as mode 0600. After the turn, stat and cmp confirmed that
+mode and that the bytes matched the baseline Git blob. The committed
+publisher requires mode 0644. The agent retried the refused publish
+once and hit the same mode check. No second session was started.
+
+PR #1 and #2 were closed as superseded. PR #3 was operator-assisted
+and remains open. The operator moved Eve-created empty directories
+out of the shop during that run. Its receipt is preserved in Git at
+a074661ad173e620be2b0bd3e1a447d68e5ab221 under docs/real-run/.

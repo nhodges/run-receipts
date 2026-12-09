@@ -1,10 +1,10 @@
 # Unscripted checkout fix
 
-Eve received one issue: “Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.” Claude Fable 5.2 read the shop code and tests, edited `src/checkout.js`, ran the suite, and invoked `open_pr`. [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3)
+Eve received one issue asking it to fix incorrect checkout totals for discounted orders, pass the tests, and open a PR. In one hands-off Eve turn, Claude Fable 5.2 edited `src/checkout.js` and turned one failure out of five shop tests into five passes. The turn took **107.941 seconds**, with **11 model calls** and **99,535 input / 5,250 output tokens**. [Offline receipt](../../docs/real-run/receipt.html) · [Transcript](../../docs/real-run/transcript.txt) · [Receipt JSON](../../docs/real-run/receipt.json) · [Per-call usage](../../docs/real-run/adapter-usage.jsonl)
 
-The replay had one Eve user turn with a reviewer sub-agent and took 85.214 seconds. The adapter recorded 12 model calls totaling **97,126 input / 6,828 output tokens**, matching the receipt. The run reproduced **1 of 5 failed** before the edit and recorded **5 passed** afterward. The published copies replace host scratch paths with placeholders. [Offline receipt](../../docs/real-run/receipt.html) · [Transcript](../../docs/real-run/transcript.txt) · [Receipt JSON](../../docs/real-run/receipt.json)
+The run opened no PR. The runner cloned the shop under `umask 077`, so `package.json` was checked out at mode `0600`. Its contents matched the baseline, but the publisher requires mode `0644`. Eve retried the refusal once. The timeline records the single submission and the read-only observer through completion. [Timeline](../../docs/real-run/timeline.txt) · [Artifact notes](../../docs/real-run/NOTE.txt)
 
-The recorded run mounted the shop at `/workspace`. Eve created empty job directories in that mount, which were moved out of the scratch checkout during the run. The reproduction below mounts the shop at `/run/real-run/shop` to keep those directories outside the checkout.
+PRs #1 and #2 were closed as superseded. PR #3 remains open from an earlier, operator-assisted run. The shop was then mounted at `/workspace`, and the operator moved Eve-created empty job directories out of the shop during the turn so publishing could proceed. [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3)
 
 ## How the model was reached
 
@@ -14,7 +14,7 @@ The CLI runs with a scrubbed environment, an empty working directory, and read-o
 
 The root and reviewer disable Eve's optional default tools, including web access. Both explicitly load bash and the three workspace file tools. Only the root can call `open_pr`. Bubblewrap runs bash and the file tools without network access, with a scratch `/tmp`, read-only system runtimes, and the shop mounted at `/run/real-run/shop`. The file tools resolve workspace-relative paths through open directory descriptors and reject symlinks, hardlinks, Git metadata, credential-like dotfiles, and oversized files. Bash can read and modify the disposable workspace and read the mounted system runtimes. Start with a clean clone containing no private files.
 
-The host publisher uses system Git and GitHub CLI with a fixed executable search path, isolated Git config, private staging, and the signed-in GitHub CLI's credential helper. It publishes changes only to `README.md` and non-executable `.js` files under `src/` and `test/`. It checks that `package.json` matches the baseline and reports disallowed entries, including ignored files, dotfiles, workflow paths, scripts, and non-regular files. This path policy does not inspect the contents of allowed files or the PR body. Treat the resulting PR and its code as untrusted. The local Eve HTTP endpoint trusts localhost callers, so any local process that can reach it can start a turn that opens a PR; run it only on a trusted host.
+The host publisher uses system Git and GitHub CLI with a fixed executable search path, isolated Git config, private staging, and the signed-in GitHub CLI's credential helper. It publishes changes only to `README.md` and non-executable `.js` files under `src/` and `test/`. It requires `package.json` to match the baseline contents and have mode `0644`. It refuses baseline-file deletions and reports disallowed entries, including ignored files, dotfiles, workflow paths, scripts, and non-regular files. Staging refusals allow a corrected retry before the push. This path policy does not inspect the contents of allowed files or the PR body. Treat the resulting PR and its code as untrusted. The local Eve HTTP endpoint trusts localhost callers, so any local process that can reach it can start a turn that opens a PR; run it only on a trusted host.
 
 ## Reproduce
 
@@ -34,9 +34,12 @@ cd examples/real-run
 export REAL_RUN_WORKSPACE=/workspace/real-run/shop
 export REAL_RUN_GIT_DIR=/workspace/real-run/shop.git
 mkdir -p "$(dirname "$REAL_RUN_WORKSPACE")"
-git clone --separate-git-dir "$REAL_RUN_GIT_DIR" \
-  https://github.com/nhodges/run-receipts-demo-shop.git "$REAL_RUN_WORKSPACE"
-git -C "$REAL_RUN_WORKSPACE" switch --detach 71942396aaa8416c3086857671105250521ffe07
+(
+  umask 022
+  git clone --separate-git-dir "$REAL_RUN_GIT_DIR" \
+    https://github.com/nhodges/run-receipts-demo-shop.git "$REAL_RUN_WORKSPACE"
+  git -C "$REAL_RUN_WORKSPACE" switch --detach 71942396aaa8416c3086857671105250521ffe07
+)
 
 # Use the real npm-cli.js path if your version manager exposes an npm shim.
 export REAL_RUN_NPM="$(realpath "$(command -v npm)")"
