@@ -39,7 +39,7 @@ export default receipts({ timeZone: "Europe/Amsterdam" });
 # 3. run your agent as usual
 pnpm exec eve dev
 #   [run-receipts] live view: http://127.0.0.1:2000/eve/v1/receipts/<sessionId>
-#   [run-receipts] 18 events → .run-receipts/<sessionId>.html
+#   [run-receipts] 15 events → .run-receipts/<sessionId>.html
 ```
 
 Open the live URL while the agent works. When each turn ends, `.run-receipts/` holds `<sessionId>.html` (the receipt), `.txt` (the transcript) and `.json` (the folded data).
@@ -63,15 +63,17 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 
 ### From events to rows
 
-- **One row per call.** `call.requested` opens the row (shown as *running*, with a pulsing dot). `call.settled` updates that row in place. eve's hidden calls and task controls are skipped.
-- **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. The lane bends back into the main rail at the row where the parent recorded the sub-agent's result (**got the result from**). That says a result came back, not that it was used. A lane with no recorded result stays open and ends in **No return recorded**.
+- **One row per call.** `call.requested` opens the row (shown as *running*: a ringed dot and a flickering agent mark). `call.settled` updates that row in place. eve's hidden calls and task controls are skipped.
+- **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. The lane bends back into the main rail at the row where the parent recorded the sub-agent's result (**got the result from**). Sub-agents of one hand-off whose results come back together share that row and its dot (**got the results from**); a result that returns later, after other work, gets its own. Either way it says a result came back, not that it was used. Lanes are drawn dot to dot and stop at their latest dot. A lane with no recorded result stays open and ends in **No return recorded**.
 - **Failures and warnings.** Failed calls and failing test runs are red. Badges come from the runner's own summary (`2 of 9 failed`, from node:test, Jest, Vitest or pytest output). A non-zero exit from a command that isn't a test run, or a denied or cancelled call, is an amber warning.
 - **Diff counts only when they're attributable.** `edit_file` has its own before and after text. A new file counts its lines. A rewrite gets counts only if the receipt saw the full previous content from an untruncated `read_file` or an earlier write in the same session. Shell commands never get counts, and because a command may have changed any file, the receipt forgets that session's earlier file contents after one (or after a failed write). It can't see writes made by another sub-agent in a shared workspace, so a rewrite's count assumes nobody else touched the file. A diff too large to compute exactly shows no count rather than a guess.
 - **Totals.** *Files changed* counts files the agent wrote or edited with file tools, and only edits that went through (shell writes can't be attributed); *files only read* are listed separately. *Failed steps* counts every row that failed during the run, including a test run that a later fix turned green; the summary line shows the last test result.
 - **PRs.** A tool result that contains a GitHub pull-request URL gets a PR chip. The row says *opened* only for a tool whose name says it opens or creates PRs (`open_pr`, `create_pull_request`, …); any other tool (`get_pr`, `list_prs`, …) *linked* it. A tool can return `stub: true` to mark a stand-in, and the chip then reads `PR #218 (stub)`.
-- **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names a "Ship" phase), inference stops and phases change only when it calls the tool again.
-- **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind a *Failing tests* disclosure, and the transcript prints them under the row.
-- **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into. The final reply becomes a *wrapped up* row.
+- **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names its phases this way), inference stops and phases change only when it calls the tool again.
+- **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind the row's red badge: the row stays one line until you click the badge. The transcript prints them under the row.
+- **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into; the receipt and transcript show it, the live view keeps rows to one line and leaves it out. Notes left with `receipts__note` and the final reply (a *wrapped up* row) show everywhere.
+- **Agents and times.** Each agent gets a 3×3 dot-matrix mark whose pattern comes from its name, so the same agent looks the same in every receipt. The rail is one colour for every lane; only the marks carry agent colour. Every row shows its time to the minute.
+- **Live header.** The live view says *Working* while a step is in flight and the count of rows on screen between steps. Rows that arrive together appear one at a time.
 - **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated: typed records by their eve position, raw wire lines by content. The live view reconnects after a dropped stream without duplicating rows.
 
 ## Sharing and access (read before you post a receipt)
@@ -95,6 +97,7 @@ receipts({
   timeZone: "UTC",        // row times (default: the server's zone for files, the viewer's in the live view)
   agentName: "Atlas",     // display name for the main agent
   narration: true,        // show narration as quoted notes
+  // timeScale: 60,       // demos only: stretch elapsed time (60 = a second reads as a minute). Leave unset for real runs.
 });
 ```
 
@@ -102,10 +105,13 @@ receipts({
 
 [`examples/coding-agent`](examples/coding-agent) is an eve coding agent wired with Run Receipts. Its model is eve's deterministic `mockModel`, which plays a scripted sequence of decisions, so no API key is needed. The tools are real. It greps and reads a small invoicing repo, hands an audit to a `reviewer` sub-agent and the docs to a `docs` sub-agent, writes and edits files, and runs the repo's real `node --test` suite, which fails 2 of 9 and then passes after a second edit. The one stub is `open_pr`, which returns a fictional PR URL with `stub: true`, so the receipt shows `PR #218 (stub)`.
 
+The demo plays one step every 1.4 s (`--pace`), and stretches the receipt's clock so each step reads as a minute (the `timeScale` option, set through `DEMO_TIME_SCALE`). The times in a demo receipt are therefore not wall-clock times; a real run leaves `timeScale` unset.
+
 ```bash
 pnpm install && pnpm build
 pnpm demo                         # one run; prints the transcript and writes the receipt
-node examples/coding-agent/scripts/demo.mjs --pace 900 --keep   # slower, so you can watch the live view
+node examples/coding-agent/scripts/demo.mjs --keep              # keeps eve dev running so you can open the live view
+node examples/coding-agent/scripts/demo.mjs --pace 0            # as fast as it goes, real timestamps
 ```
 
 To use a real model, change `model` in `examples/coding-agent/agent/agent.ts` to a provider model id and set that provider's key in `.env.local`.
