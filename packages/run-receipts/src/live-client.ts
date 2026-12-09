@@ -2,7 +2,7 @@
 // It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
 import { renderParts } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
-import { connectionView, headerStatus, isInstant, isRefusal, refusalText, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
+import { arrivesWorking, connectionView, DOT_MS, headerStatus, isInstant, isRefusal, isSettling, refusalText, revealStep, SETTLE_MS, STAGGER_MS, THUMB_IDLE_MS, thumbBox, thumbVisible } from "../extension/lib/live-status.ts";
 import type { Receipt } from "../extension/lib/types.ts";
 
 interface LiveConfig {
@@ -32,12 +32,11 @@ themeBtn?.addEventListener("click", () => {
 const jump = root.querySelector<HTMLButtonElement>(".rr-jump")!;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** How long a row keeps its "just arrived" look (halo, flickering mark); its dot shows up DOT_MS in. */
-const FRESH_MS = 700;
-const DOT_MS = 300;
 const SCROLL_MS = 200;
+/** Classes the page adds to a row on top of the renderer's: the entrance, the dot not shown yet, a step in flight. */
+const STATE = ["enter", "pre", "working"];
 
-interface Row { el: HTMLLIElement; gutter: string; main: string; cls: string; born: number }
+interface Row { el: HTMLLIElement; gutter: string; dot: string; main: string; cls: string; born: number }
 let latest: Receipt | undefined;
 let ended = false;
 let firstSnapshot = true;
@@ -55,14 +54,24 @@ const later = (ms: number) => window.setTimeout(schedule, ms);
 /** Fade the log's top edge only when rows are hidden above it, and size the scroll thumb. */
 function edges() {
   body.toggleAttribute("data-top", body.scrollTop > 2);
-  const over = body.scrollHeight - body.clientHeight;
-  thumb.hidden = over < 2;
-  if (over >= 2) {
-    const track = body.clientHeight - 8;
-    const h = Math.max(24, (body.clientHeight / body.scrollHeight) * track);
-    thumb.style.height = `${h}px`;
-    thumb.style.top = `${body.offsetTop + 4 + (body.scrollTop / over) * (track - h)}px`;
+  const box = thumbBox(body.clientHeight, body.scrollHeight, body.scrollTop);
+  thumb.hidden = !box;
+  if (box) {
+    thumb.style.height = `${box.height}px`;
+    thumb.style.top = `${body.offsetTop + box.top}px`;
   }
+}
+
+/** The thumb appears while the log moves (or is dragged) and fades out once it has been still for a moment. */
+let lastScroll: number | undefined;
+let dragging = false;
+let thumbTimer = 0;
+function showThumb(moved = true) {
+  if (moved) lastScroll = performance.now();
+  const since = lastScroll === undefined ? undefined : performance.now() - lastScroll;
+  thumb.classList.toggle("show", thumbVisible(since, dragging));
+  clearTimeout(thumbTimer);
+  if (!dragging && since !== undefined && since < THUMB_IDLE_MS) thumbTimer = window.setTimeout(() => showThumb(false), THUMB_IDLE_MS - since + 1);
 }
 body.addEventListener("scroll", () => {
   if (!tween) {
@@ -70,6 +79,7 @@ body.addEventListener("scroll", () => {
     if (pinned) jump.classList.remove("show");
   }
   edges();
+  showThumb();
 });
 // The reader's own scrolling always wins over a scroll in progress.
 for (const type of ["wheel", "touchstart", "pointerdown"] as const) body.addEventListener(type, () => { tween = 0; }, { passive: true });
@@ -78,10 +88,14 @@ thumb.addEventListener("pointerdown", (e) => {
   const startY = e.clientY;
   const startTop = body.scrollTop;
   const over = body.scrollHeight - body.clientHeight;
-  const travel = body.clientHeight - 8 - thumb.offsetHeight;
+  const travel = thumbBox(body.clientHeight, body.scrollHeight, startTop)?.travel ?? 0;
   thumb.setPointerCapture(e.pointerId);
+  dragging = true;
+  showThumb();
   const move = (m: PointerEvent) => { body.scrollTop = startTop + ((m.clientY - startY) / Math.max(1, travel)) * over; };
   const up = () => {
+    dragging = false;
+    showThumb();
     thumb.removeEventListener("pointermove", move);
     thumb.removeEventListener("pointerup", up);
     thumb.removeEventListener("pointercancel", up);
@@ -157,8 +171,9 @@ function drawRail(key: string, delay: number) {
   });
   const total = lens.reduce((a, b) => a + b, 0);
   if (!total) return;
-  const duration = Math.min(DOT_MS - 70, Math.max(150, total * 4.5));
-  let at = delay + 60;
+  // Done just before the dot shows up at DOT_MS.
+  const duration = Math.min(DOT_MS - 50, Math.max(120, total * 4.5));
+  let at = delay + 40;
   segs.forEach((seg, i) => {
     const len = lens[i]!;
     if (!len) return;
@@ -189,6 +204,8 @@ function render() {
     if (newest && !isInstant(newest.kind) && !firstSnapshot) lastAppend = now;
     if (step.later) later(STAGGER_MS + 1);
   }
+  // Rows already there when the page opens are history, not steps in flight.
+  const opening = firstSnapshot;
   firstSnapshot = false;
   const entries = receipt.entries.filter((e) => shown.has(e.id));
   const done = !receipt.working && waiting === 0;
@@ -209,6 +226,7 @@ function render() {
   // The totals appear once the run is over, below the card.
   const nextFoot = done ? parts.foot : "";
   if (lastFoot !== nextFoot) foot.innerHTML = lastFoot = nextFoot;
+  const kinds = new Map(receipt.entries.map((e) => [e.id, e.kind]));
   const keep = new Set(parts.rows.map((r) => r.key));
   for (const [k, v] of rendered) if (!keep.has(k)) { v.el.remove(); rendered.delete(k); }
   let prev: Element | null = null;
@@ -221,7 +239,7 @@ function render() {
       const el = document.createElement("li");
       el.dataset.key = row.key;
       el.innerHTML = '<div class="rr-gutter"></div>';
-      cur = { el, gutter: "", main: "", cls: "", born: motion ? now : -Infinity };
+      cur = { el, gutter: "", dot: "", main: "", cls: "", born: motion ? now : -Infinity };
       rendered.set(row.key, cur);
       if (motion) {
         fresh.push(cur);
@@ -229,16 +247,34 @@ function render() {
       }
     }
     const row0 = cur;
-    // A row that just arrived keeps its look until it settles; its own updates (running → done) wait for that.
-    const settling = !isNew && now - row0.born < FRESH_MS;
-    if (settling) later(FRESH_MS - (now - row0.born) + 1);
-    if (row0.gutter !== row.gutter) {
-      row0.el.firstElementChild!.outerHTML = row.gutter;
-      row0.gutter = row.gutter;
+    // A row that just arrived keeps its look until it settles: its own updates (running → done, a failure's red dot
+    // and badge) wait for that and then land together, in the frame the header stops saying "Working".
+    const settling = !isNew && isSettling(now - row0.born);
+    if (settling) later(SETTLE_MS - (now - row0.born) + 1);
+    // The rail is always current (rows arriving below extend it); only the dot's own look waits.
+    const dot = settling ? row0.dot : row.dot;
+    const gutter = dot === row.dot ? row.gutter : row.gutter.replace(row.dot, dot);
+    if (row0.gutter !== gutter) {
+      const before = motion && !isNew && row0.dot !== dot ? row0.el.querySelector(".rr-dot")?.getAttribute("class") : undefined;
+      row0.el.firstElementChild!.outerHTML = gutter;
+      row0.gutter = gutter;
+      row0.dot = dot;
+      const el = before ? row0.el.querySelector(".rr-dot") : null;
+      const after = el?.getAttribute("class");
+      if (el && after && after !== before) {
+        // The gutter is new markup: start the dot from its old colour so the change is a short cross-fade, not a cut.
+        el.setAttribute("class", before!);
+        void getComputedStyle(el).fill;
+        el.setAttribute("class", after);
+      }
     }
     if (!settling) {
-      if (row0.cls !== row.cls) {
-        const state = isNew ? (motion ? ["enter", "pre"] : []) : ["enter", "pre"].filter((c) => row0.el.classList.contains(c));
+      const had = STATE.filter((c) => row0.el.classList.contains(c));
+      // Once settled, the arrival look ends here: the same frame as everything that waited for it.
+      const state = isNew
+        ? (motion ? ["enter", "pre", ...(row.entry && !opening && arrivesWorking(kinds.get(row.entry) ?? "", done) ? ["working"] : [])] : [])
+        : had.filter((c) => c === "pre");
+      if (row0.cls !== row.cls || state.length !== had.length) {
         row0.el.className = [row.cls, ...state].join(" ");
         row0.cls = row.cls;
       }
@@ -262,21 +298,13 @@ function render() {
   }
   const empty = root.querySelector<HTMLElement>(".rr-empty");
   if (empty) empty.hidden = parts.rows.length > 0;
-  let delay = 0;
-  if (wasPinned) {
-    // When the card is full the log scrolls first, then the row comes in.
-    if (scrollToEnd() && fresh.length) delay = SCROLL_MS * 0.6;
-  } else if (fresh.length) jump.classList.add("show");
-  for (const r of fresh) {
-    r.el.style.setProperty("--rr-delay", `${delay}ms`);
-    r.born = now + delay;
-    window.setTimeout(() => r.el.classList.remove("pre"), delay + DOT_MS);
-    window.setTimeout(() => {
-      r.el.classList.remove("enter");
-      r.el.style.removeProperty("--rr-delay");
-    }, delay + FRESH_MS);
-  }
-  for (const key of freshKeys) drawRail(key, delay);
+  // A new row comes in while the log scrolls to it, not after.
+  if (wasPinned) scrollToEnd();
+  else if (fresh.length) jump.classList.add("show");
+  for (const r of fresh) window.setTimeout(() => r.el.classList.remove("pre"), DOT_MS);
+  // Rows drop their arrival look in render(), the frame they settle.
+  if (fresh.length) later(SETTLE_MS + 1);
+  for (const key of freshKeys) drawRail(key, 0);
   edges();
 }
 
