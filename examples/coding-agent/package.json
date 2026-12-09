@@ -6,6 +6,7 @@
   "description": "A scripted eve coding agent (mockModel, real tools on a real repo) that produces a Run Receipt.",
   "scripts": {
     "dev": "eve dev",
+    "eval": "eve eval --strict",
     "demo": "node scripts/demo.mjs",
     "typecheck": "tsc"
   },

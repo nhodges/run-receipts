@@ -79,6 +79,9 @@ export default defineAgent({
       { calls: [{ id: "test-2", name: "bash", input: { command: "node --test" } }] },
       { calls: [{ id: "open-pr", name: "open_pr", input: { title: "Fix cent drift in invoice totals; add tax-inclusive mode" } }] },
       { reply: "Invoice math now runs in integer cents, with a tax-inclusive mode. All 9 tests pass." },
+    ], [
+      [106, 31], [159, 7], [541, 73], [238, 8], [972, 54], [1847, 4],
+      [993, 182], [1111, 7], [1695, 192], [1730, 7], [1858, 17], [1891, 54],
     ]),
   }),
 });

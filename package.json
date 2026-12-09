@@ -5,6 +5,7 @@
   "scripts": {
     "build": "pnpm --filter run-receipts build",
     "test": "pnpm --filter run-receipts test",
+    "eval": "pnpm --filter coding-agent eval",
     "demo": "pnpm --filter coding-agent demo",
     "typecheck": "pnpm --filter run-receipts typecheck"
   }
