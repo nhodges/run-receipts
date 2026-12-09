@@ -141,11 +141,11 @@ The golden fixtures in `packages/run-receipts/test/fixtures/` are real eve 1.10.
 
 ## Limitations
 
-- **PR links.** A PR link is only added for a successful call, and only when the URL is in the text the receipt reads. For a result object, that text is its string `text` field, or its string `message` field if there is no string `text`; any other object is searched as its JSON. For a shell command it is stdout and stderr. File reads and writes handled by the file branches, and sub-agent returns, aren't checked. Only `https://github.com/.../pull/N` URLs match.
+- **PR links.** A PR link is only added for a successful call, and only when the URL is in the text the receipt reads. For a result object, that text is its string `text` field, or its string `message` field if there is no string `text`; any other object is searched as its JSON. Arrays are read element by element the same way as objects, so a PR URL in another field of an element that has a `text` field can be missed. For a shell command it is stdout and stderr. File reads and writes handled by the file branches, and sub-agent returns, aren't checked. Only `https://github.com/.../pull/N` URLs match.
 - **Narration.** Narration goes on the next call or hand-off row in its lane, in the same model run. It is lost if that row is a dropped `receipts__phase` call or belongs to a different run, a later narration can replace it, and a `receipts__note` result can replace the aside. Narration left at the end of a lane becomes a standalone note.
 - **Exit-N test label.** A test command that exits non-zero without a parsed failure count gets an `exit N` badge. The receipt and live view show it as `exit N · FAIL`; the transcript and summary show `exit N`.
 - **Sub-agent returns.** Whether two successful returns share a **got the results from** row depends on lane ordering, not timestamps alone: they must be next to each other after the fork and lane ordering is applied, come from the same hand-off, and have no phase marker between them.
-- **Printer bar.** A pending approval or question doesn't switch the printer bar to **PRINTING** by itself.
+- **Printer bar.** Pending approvals and questions don't count as running, but a newly appearing approval or question row can show **PRINTING** for about 700 ms while animations settle.
 - **CLI and live feed.** CLI `fetch` and `watch` read eve's session-stream endpoint (`/eve/v1/session/:id/stream`), so that endpoint has to be reachable. Each line of the live feed (`/:id/live`) wraps the receipt as `{ receipt, ended }`, and a change to `ended` alone can send another line with the same receipt.
 
 ## Credits
