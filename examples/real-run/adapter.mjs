@@ -1,11 +1,25 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
 const port = Number(process.env.REAL_RUN_MODEL_PORT ?? 11435);
-const model = "claude-fable-5-2";
+const cliModel = "claude-fable-5-2";
+const model = "claude-fable-5.2";
+const token = process.env.REAL_RUN_MODEL_TOKEN;
+if (!/^[0-9a-f]{64}$/.test(token ?? "")) throw new Error("Set a fresh REAL_RUN_MODEL_TOKEN");
+const authorization = Buffer.from(`Bearer ${token}`);
+const home = process.env.HOME;
+const cli = process.env.REAL_RUN_CLI ?? join(home, ".local/bin/claude-personal");
+const runtime = process.env.REAL_RUN_CLI_RUNTIME ?? join(home, ".local/bin/claude");
+const profileName = process.env.REAL_RUN_CLI_PROFILE ?? ".claude-personal";
+if (!isAbsolute(cli) || !isAbsolute(runtime) || !/^\.[a-zA-Z0-9_-]+$/.test(profileName)) {
+  throw new Error("Use absolute CLI paths and a profile directory name under HOME");
+}
+const profile = realpathSync(join(home, profileName));
 const systemPrompt =
   'Act as the assistant in the supplied chat. Follow its instructions and use its tool definitions. ' +
   'Return only a JSON object of the form {"text":"", "tool_calls":[{"name":"tool_name","arguments":{}}]}. ' +
@@ -14,20 +28,29 @@ const systemPrompt =
 
 async function complete({ messages, tools }) {
   const prompt = JSON.stringify({ messages, tools });
-  // The personal wrapper handles its own sign-in. The model sees a read-only root,
-  // an empty working directory and no /workspace, MCP servers, or CLI tools.
-  const child = exec("bwrap", [
-    "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-    "--tmpfs", "/workspace", "--tmpfs", "/tmp", "--dir", "/tmp/isolated", "--chdir", "/tmp/isolated",
-    "claude-personal", "-p", "--model", model, "--tools", "", "--restricted", "--safe-mode",
-    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-    "--no-session-persistence", "--output-format", "json", "--system-prompt", systemPrompt,
-  ], { timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
+  // The trusted CLI needs its own sign-in profile and network access.
+  const child = exec("/usr/bin/bwrap", [
+    "--unshare-all", "--share-net", "--die-with-parent", "--clearenv",
+    "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
+    "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+    "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+    "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf",
+    "--ro-bind", "/etc/ssl/certs", "/etc/ssl/certs",
+    "--ro-bind", realpathSync(cli), "/run/real-run/cli",
+    "--ro-bind", realpathSync(runtime), "/run/real-run/claude",
+    "--ro-bind", profile, `/home/cli/${profileName}`,
+    "--setenv", "HOME", "/home/cli", "--setenv", "PATH", "/run/real-run:/usr/bin",
+    "--setenv", "CLAUDE_CONFIG_DIR", `/home/cli/${profileName}`,
+    "--chdir", "/tmp", "/run/real-run/cli", "-p", "--model", cliModel,
+    "--tools", "", "--restricted", "--safe-mode", "--strict-mcp-config",
+    "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence",
+    "--output-format", "json", "--system-prompt", systemPrompt,
+  ], { env: {}, timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
   child.child.stdin.on("error", () => {});
   child.child.stdin.end(prompt);
   const { stdout } = await child;
   const result = JSON.parse(stdout);
-  if (result.is_error || !result.modelUsage?.[model]) throw new Error("Unexpected CLI result");
+  if (result.is_error || !result.modelUsage?.[cliModel]) throw new Error("Unexpected CLI result");
   const answer = JSON.parse(result.result);
   if (typeof answer.text !== "string" || !Array.isArray(answer.tool_calls)) {
     throw new Error("Invalid completion format");
@@ -66,6 +89,15 @@ async function complete({ messages, tools }) {
 createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
     res.writeHead(404).end();
+    return;
+  }
+  const provided = Buffer.from(req.headers.authorization ?? "");
+  if (provided.length !== authorization.length || !timingSafeEqual(provided, authorization)) {
+    res.writeHead(401).end();
+    return;
+  }
+  if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    res.writeHead(415).end();
     return;
   }
   try {

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm --filter run-receipts build",
-    "test": "pnpm --filter run-receipts test",
+    "test": "pnpm --filter run-receipts test && node --test examples/real-run/test/*.test.mjs",
     "demo": "pnpm --filter coding-agent demo",
     "typecheck": "pnpm --filter run-receipts typecheck"
   }

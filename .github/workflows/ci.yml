@@ -34,5 +34,6 @@ jobs:
       - run: pnpm --filter run-receipts typecheck
       - run: pnpm --filter run-receipts test
       - run: pnpm --filter coding-agent typecheck
+      - run: pnpm --filter real-run typecheck
       - name: example run (scripted model, real tools)
         run: pnpm --filter coding-agent demo
