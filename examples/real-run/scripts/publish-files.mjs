@@ -34,10 +34,13 @@ export async function stageFiles(entries, tree, snapshot, manifest) {
       throw new Error(`Refusing to publish ${JSON.stringify(path)}: ${error instanceof Error ? error.message : String(error)}`);
     }
     const content = Buffer.from(file.content, "base64");
-    if (path === "package.json" && (file.mode !== 0o644 || !content.equals(Buffer.from(manifest)))) {
-      throw new Error("Refusing to publish a modified package.json");
+    if (path === "package.json") {
+      if (!content.equals(Buffer.from(manifest))) {
+        throw new Error("Refusing to publish package.json: contents differ from the baseline");
+      }
+    } else if (file.mode & 0o111) {
+      throw new Error(`Refusing to publish ${JSON.stringify(path)}: executable bit is set`);
     }
-    if (file.mode & 0o111) throw new Error(`Refusing to publish executable file ${JSON.stringify(path)}`);
     const target = join(tree, path);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content, { mode: 0o644, flag: "wx" });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -23,8 +23,9 @@ function setup(t) {
     async path => operate(workspace, "snapshot", { path }), manifest) };
 }
 
-test("stages allowed files and preserves the pinned manifest", async t => {
-  const { tree, stage } = setup(t);
+test("stages allowed files with a byte-identical mode 0600 manifest", async t => {
+  const { workspace, tree, stage } = setup(t);
+  chmodSync(join(workspace, "package.json"), 0o600);
   await stage();
   assert.deepEqual(readdirSync(tree).sort(), ["package.json", "src"]);
   assert.equal(readFileSync(join(tree, "package.json"), "utf8"), manifest);
@@ -53,8 +54,9 @@ test("refuses non-regular entries at otherwise publishable paths", async t => {
 test("refuses changed or deleted manifests", async t => {
   const { workspace, stage } = setup(t);
   const path = join(workspace, "package.json");
+  chmodSync(path, 0o600);
   writeFileSync(path, "{}");
-  await assert.rejects(stage, /modified package\.json/);
+  await assert.rejects(stage, /package\.json: contents differ from the baseline/);
   rmSync(path);
   await assert.rejects(stage, /removed package\.json/);
 });
@@ -62,5 +64,5 @@ test("refuses changed or deleted manifests", async t => {
 test("refuses an executable JavaScript file", async t => {
   const { workspace, stage } = setup(t);
   writeFileSync(join(workspace, "src", "setup.js"), "", { mode: 0o755 });
-  await assert.rejects(stage, /executable file "src\/setup\.js"/);
+  await assert.rejects(stage, /"src\/setup\.js": executable bit is set/);
 });
