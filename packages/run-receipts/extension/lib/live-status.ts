@@ -35,50 +35,13 @@ export function refusalText(status: number, serverText: string): string {
 
 export const isRefusal = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429;
 
-/**
- * How long a new row counts as "in flight", measured from the moment it appears. The header says "Working"
- * and the row keeps its arrival look for exactly this long, so the header's count, the row's final dot colour
- * and its badge all land in the same frame.
- */
+/** The printer and the line settle on the same clock. */
 export const SETTLE_MS = 700;
-/** A new row's dot shows up this long after the row, once the rail has been drawn down to it. */
-export const DOT_MS = 220;
-/** Gap between rows of one snapshot, so a burst (fork children, merges) lands as distinct beats. */
-export const STAGGER_MS = 120;
+/** Give each line enough time to finish printing before the next one arrives. */
+export const STAGGER_MS = 220;
 
-/** Rows that are a fact the moment they appear (a note, a merge): they only bump the count. */
-export const isInstant = (kind: string) => kind === "note" || kind === "merge";
-
-/** A row is still settling: updates to its look (running → done, a failure badge) wait until it is not. */
+export const isInstant = (kind: string) => kind === "note" || kind === "merge" || kind === "open";
 export const isSettling = (msSinceBorn: number) => msSinceBorn < SETTLE_MS;
-
-/**
- * Whether a row that just appeared gets the "step in flight" look (halo, flickering mark, bright dot).
- * Only real steps of a run that is still going do: a note or a merge is a fact already, and so is every
- * row of a finished run.
- */
-export const arrivesWorking = (kind: string, runDone: boolean) => !runDone && !isInstant(kind) && kind !== "open";
-
-/** The scroll thumb stays visible this long after the log last moved, then fades out. */
-export const THUMB_IDLE_MS = 600;
-
-/** The thumb shows while it is dragged and for THUMB_IDLE_MS after the last scroll; never before the first one. */
-export const thumbVisible = (msSinceScroll: number | undefined, dragging = false) =>
-  dragging || (msSinceScroll !== undefined && msSinceScroll < THUMB_IDLE_MS);
-
-const THUMB_TOP = 4; // px between the log's top edge and the thumb's track
-const THUMB_BOTTOM = 3; // ...and between the track and the card's bottom edge
-
-/** Where the scroll thumb sits inside the log (px from its top) and how tall it is; undefined when nothing overflows. */
-export function thumbBox(clientHeight: number, scrollHeight: number, scrollTop: number): { top: number; height: number; travel: number } | undefined {
-  const over = scrollHeight - clientHeight;
-  if (over < 2) return undefined;
-  const track = clientHeight - THUMB_TOP - THUMB_BOTTOM;
-  const height = Math.min(track, Math.max(24, (clientHeight / scrollHeight) * track));
-  const travel = track - height;
-  const at = Math.min(1, Math.max(0, scrollTop / over));
-  return { top: THUMB_TOP + at * travel, height, travel };
-}
 
 export interface HeaderState {
   /** Event rows on screen right now. */
@@ -91,11 +54,11 @@ export interface HeaderState {
   msSinceAppend?: number;
 }
 
-/** The header's right-hand status: "Working" while a step is in flight, otherwise the visible count. */
-export function headerStatus(s: HeaderState): { text: string; working: boolean } {
+/** Keep the printer active while a visible line is still printing. */
+export function headerStatus(s: HeaderState): { text: string; printing: boolean } {
   const inFlight = s.running || (s.msSinceAppend !== undefined && s.msSinceAppend < SETTLE_MS);
-  if (!s.done && (inFlight || s.events === 0)) return { text: "Working", working: true };
-  return { text: `${s.events} event${s.events === 1 ? "" : "s"}`, working: false };
+  const printing = !s.done && inFlight;
+  return { text: printing ? "Printing" : s.events ? "Ready" : "Waiting", printing };
 }
 
 /**

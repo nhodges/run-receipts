@@ -1,4 +1,4 @@
-import { esc, gutterWidthFor } from "./render.ts";
+import { esc, tapeHead } from "./render.ts";
 import { scriptJson } from "./html.ts";
 import { RECEIPT_CSS } from "./styles.ts";
 import { LIVE_JS } from "./live-bundle.generated.ts";
@@ -10,7 +10,7 @@ export interface LivePageOptions {
   timeZone?: string;
   agentName?: string;
   narration?: boolean;
-  /** Height the card grows to before the log scrolls inside it, in px. Default 482. */
+  /** Optional height cap for the scrolling tape, in px. Defaults to the available viewport. */
   maxHeight?: number;
 }
 
@@ -19,7 +19,7 @@ export function renderLiveHtml(o: LivePageOptions): string {
   const base = o.base ?? "/eve/v1/receipts";
   const query = o.token ? `?token=${encodeURIComponent(o.token)}` : "";
   const config = { sessionId: o.sessionId, base, query, timeZone: o.timeZone, agentName: o.agentName, narration: o.narration };
-  const maxH = o.maxHeight ?? 482;
+  const maxH = o.maxHeight ? ` style="--rr-max:${o.maxHeight}px"` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -31,15 +31,19 @@ export function renderLiveHtml(o: LivePageOptions): string {
 <style>${RECEIPT_CSS}</style>
 </head>
 <body class="rr-page">
-<div class="rr rr-fade rr-live" style="--rr-max:${maxH}px;--rr-gutter:${gutterWidthFor(1)}px">
-<section class="rr-card" aria-label="Agent activity">
-<div class="rr-head-slot"><header class="rr-head"><h1>Activity</h1><span class="rr-task"></span><span class="rr-count" role="status" aria-live="polite">Connecting…</span></header></div>
+<div class="rr rr-live"${maxH}>
+<section class="rr-tape" aria-label="Live run receipt">
+<div class="rr-body" tabindex="0" role="region" aria-label="Run log">
+<div class="rr-head-slot">${tapeHead()}</div>
 <div class="rr-status" role="alert" hidden></div>
-<div class="rr-body" tabindex="0" role="region" aria-label="Activity log"><p class="rr-empty">Waiting for the first event…</p><ol class="rr-list"></ol><button type="button" class="rr-jump">Jump to latest ↓</button></div>
-<div class="rr-thumb" aria-hidden="true" hidden></div>
-</section>
+<p class="rr-empty">Waiting for the first line…</p>
+<ol class="rr-list"></ol>
 <div class="rr-foot-slot"></div>
-<div class="rr-tools"><button type="button" id="rr-theme" aria-pressed="false">Toggle theme</button><a class="rr-download" hidden href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
+<button type="button" class="rr-jump">Jump to latest ↓</button>
+</div>
+</section>
+<div class="rr-tools"><button type="button" id="rr-theme" aria-pressed="false">Carbon copy</button><a class="rr-download" hidden href="${esc(`${base}/${encodeURIComponent(o.sessionId)}/receipt.html${query}`)}" download>Download snapshot</a></div>
+<div class="rr-printer"><div class="rr-pbar"><span class="rr-led" aria-hidden="true"></span><span class="rr-pstate" role="status">Connecting…</span><span class="rr-pdoing"></span><span class="rr-pcount"></span></div></div>
 </div>
 <script type="application/json" id="rr-config">${scriptJson(config)}</script>
 <script>${LIVE_JS}</script>

@@ -1,5 +1,6 @@
 import type { Receipt } from "./types.ts";
-import { esc, renderParts, rowsHtml, type RenderOptions } from "./render.ts";
+import { esc, footHtml, renderParts, rowsHtml, type RenderOptions } from "./render.ts";
+import { renderTranscript } from "./text.ts";
 import { RECEIPT_CSS } from "./styles.ts";
 
 export interface HtmlOptions extends RenderOptions {
@@ -17,17 +18,19 @@ var root=document.querySelector('.rr'),body=root.querySelector('.rr-body'),list=
 var tools=document.querySelector('.rr-tools');tools.hidden=false;
 var theme=document.getElementById('rr-theme');
 theme.addEventListener('click',function(){var dark=root.getAttribute('data-theme')==='dark'||(root.getAttribute('data-theme')!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);root.setAttribute('data-theme',dark?'light':'dark');theme.setAttribute('aria-pressed',String(!dark));});
-var replay=document.getElementById('rr-replay'),timer=null,countEl=root.querySelector('.rr-count'),final=countEl.textContent;
+var replay=document.getElementById('rr-replay'),timer=null,foot=root.querySelector('.rr-foot');
+if(!list)replay.disabled=true;
 replay.addEventListener('click',function(){
-  var rows=[].slice.call(list.children),count=countEl;
+  var rows=Array.from(list.children);
   var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   clearTimeout(timer);rows.forEach(function(r){r.hidden=true;r.classList.remove('enter');});
-  var i=0,n=0;count.textContent='Working';count.classList.add('is-working');
+  foot.hidden=true;root.classList.remove('rr-finished');root.classList.add('rr-printing');
+  var i=0;
   (function next(){
-    if(i>=rows.length){count.textContent=final;count.classList.remove('is-working');return;}
-    var r=rows[i++];r.hidden=false;if(!reduce){r.classList.add('enter');setTimeout(function(){r.classList.remove('enter');},700);}
-    if(r.classList.contains('rr-row')){n++;}
-    if(body.scrollHeight>body.clientHeight){body.scrollTop=body.scrollHeight;}
+    if(i)rows[i-1].classList.remove('enter');
+    if(i>=rows.length){foot.hidden=false;root.classList.remove('rr-printing');if(foot.querySelector('.rr-stamp'))root.classList.add('rr-finished');return;}
+    var r=rows[i++];r.hidden=false;r.classList.add('enter');
+    body.scrollTop=body.scrollHeight;
     timer=setTimeout(next,reduce?0:(r.classList.contains('rr-phase')?180:520));
   })();
 });
@@ -55,13 +58,15 @@ export function renderReceiptHtml(receipt: Receipt, opts: HtmlOptions = {}): str
 <style>${RECEIPT_CSS}</style>
 </head>
 <body class="rr-page">
-<div class="rr${opts.maxHeight ? " rr-fade" : ""}"${theme} style="${maxH}--rr-gutter:${parts.gutterWidth}px">
-<section class="rr-card" aria-label="Agent activity">
+<div class="rr${receipt.working ? "" : " rr-finished"}"${theme} style="${maxH}--rr-gutter:${parts.gutterWidth}px">
+<section class="rr-tape" aria-label="Run receipt">
+<div class="rr-body" tabindex="0" role="region" aria-label="Run log">
 ${parts.head}
-<div class="rr-body" tabindex="0" role="region" aria-label="Activity log">${list}</div>
-${parts.foot}
+${list}
+${footHtml(receipt, opts)}
+</div>
 </section>
-<div class="rr-tools" hidden><button type="button" id="rr-replay">Replay</button><button type="button" id="rr-theme" aria-pressed="false">Toggle theme</button></div>
+<div class="rr-tools" hidden><button type="button" id="rr-replay">Reprint</button><button type="button" id="rr-theme" aria-pressed="false">Carbon copy</button><a download="receipt.txt" href="data:text/plain;charset=utf-8,${encodeURIComponent(renderTranscript(receipt, opts))}">Plain text</a></div>
 </div>
 <script type="application/json" id="rr-data">${scriptJson(receipt)}</script>
 <script>${ENHANCE_JS}</script>
