@@ -36,9 +36,10 @@ export function renderTranscript(r: Receipt, opts: RenderOptions = {}): string {
   out.push(`Agents        ${r.agents.map((a) => a.name).join(", ")}`);
   const changed = t.filesChanged ?? [];
   const readOnly = t.files.filter((f) => !changed.includes(f));
-  out.push(`Changed       ${changed.length ? changed.join(", ") : "none"}`);
+  // Counted from file-tool calls (write_file, edit_file), not from a workspace diff.
+  out.push(`Changed       ${changed.length ? changed.join(", ") : "none"} (via file tools)`);
   if (readOnly.length) out.push(`Only read     ${readOnly.join(", ")}`);
-  if (t.added || t.removed) out.push(`Lines         +${t.added} -${t.removed}`);
+  if (t.added || t.removed) out.push(`Lines         +${t.added} -${t.removed} (via file tools)`);
   out.push(`Failed steps  ${t.failed} · warnings ${t.warnings}`);
   if (t.inputTokens || t.outputTokens) out.push(`Tokens        ${t.inputTokens} in / ${t.outputTokens} out`);
   if (t.costUsd !== undefined) out.push(`Cost          $${t.costUsd.toFixed(4)}`);

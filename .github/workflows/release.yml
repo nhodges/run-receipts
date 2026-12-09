@@ -1,0 +1,49 @@
+name: release
+# Pushing a tag like v0.2.0 builds the package, packs it and attaches run-receipts-<version>.tgz
+# to a GitHub Release. The tarball is the install artifact; nothing is published to npm.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: tag matches the package version
+        run: |
+          version="$(node -p 'require("./packages/run-receipts/package.json").version')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match packages/run-receipts version $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter run-receipts build
+      - run: pnpm --filter run-receipts typecheck
+      - run: pnpm --filter run-receipts test
+      - run: pnpm --filter coding-agent typecheck
+      - name: example run (scripted model, real tools)
+        run: pnpm --filter coding-agent demo
+      - name: pack the tarball and install it into a clean project
+        run: bash .github/scripts/verify-tarball.sh "$RUNNER_TEMP/pack"
+      - name: create the GitHub Release with the tarball
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tarball="$RUNNER_TEMP/pack/run-receipts-$VERSION.tgz"
+          # same file under a stable name, so releases/latest/download/run-receipts.tgz always resolves
+          cp "$tarball" "$RUNNER_TEMP/pack/run-receipts.tgz"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$tarball" "$RUNNER_TEMP/pack/run-receipts.tgz" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$tarball" "$RUNNER_TEMP/pack/run-receipts.tgz" --verify-tag --title "Run Receipts $GITHUB_REF_NAME" --generate-notes
+          fi

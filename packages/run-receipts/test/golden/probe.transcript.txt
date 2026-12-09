@@ -18,8 +18,8 @@ BUILD
 
 ------------------------------------------------
 Agents        Probe, Tester, Docs
-Changed       src/price.js, tester.txt
-Lines         +2 -1
+Changed       src/price.js, tester.txt (via file tools)
+Lines         +2 -1 (via file tools)
 Failed steps  0 · warnings 0
 Tokens        2661 in / 166 out
 Model         eve-mock/model

@@ -18,23 +18,22 @@
 </picture>
 
 - **Live view** while the agent works: the log follows new rows unless you've scrolled up; when the receipt first settles as finished, it scrolls to the end even if you had scrolled up.
-- **A receipt at the end**: one self-contained HTML file. The page itself makes no network requests, but clicking a PR chip opens the link in your browser. It still opens years later with no server. It has a totals footer: duration, agents, files changed and read, lines changed, failed steps, tokens and models.
+- **A receipt at the end**: one self-contained HTML file. The page itself makes no network requests, but clicking a PR chip opens the link in your browser. It still opens years later with no server. It has a totals footer: duration, agents, files changed and read, lines changed, failed steps, tokens and models. The file and line totals are labelled **(via file tools)**: they count the agent's file-tool calls, not a diff of the workspace.
 - **A plain-text transcript** of the same run, for terminals and CI logs.
 
 It's built from eve's own session stream (stream v27): what eve recorded and what the tools returned, not the agent's own summary of what it did.
 
 ## Install and use (3 steps)
 
-You need Node.js 24+, pnpm 10, and an existing eve agent project. If you don't have an eve agent project, you can run the example with `pnpm demo` after building the clone as shown in [The example](#the-example).
+You need Node.js 24+, pnpm or npm, and an eve agent project (`npx eve@latest init my-agent` scaffolds one). To try Run Receipts without a project of your own, run the example from a clone as shown in [The example](#the-example).
 
-**Step 1.** From the root of your eve agent project, clone and build Run Receipts, then add it to that project from the clone.
+Run Receipts is not on npm. Each release is a prebuilt tarball attached to a [GitHub Release](https://github.com/nhodges/run-receipts/releases), and you install it from that URL. Adding `run-receipts` by its bare name will not install this project.
 
 ```bash
-git clone https://github.com/nhodges/run-receipts && (cd run-receipts && pnpm install && pnpm build)
-pnpm add link:./run-receipts/packages/run-receipts
+# 1. add the release tarball, from the root of your eve agent project
+pnpm add https://github.com/nhodges/run-receipts/releases/latest/download/run-receipts.tgz
+# or: npm install https://github.com/nhodges/run-receipts/releases/latest/download/run-receipts.tgz
 ```
-
-On a clean checkout, `pnpm install` may warn “Failed to create bin ... dist/cli.mjs”. The warning is harmless because `pnpm build` creates the CLI.
 
 ```ts
 // 2. mount it: agent/extensions/receipts.ts
@@ -51,13 +50,15 @@ pnpm exec eve dev
 
 Open the live URL while the agent works. When a root session’s turn settles, the hook writes or updates `<sessionId>.html` (the receipt), `<sessionId>.txt` (the transcript) and `<sessionId>.json` (the folded data) in `.run-receipts/` by default. Each file covers the session so far.
 
-**No extension?** The CLI works against any running eve app, and against recorded streams. Add `--agent Atlas` to `fetch` or `render` to match the example's main agent name.
+**No extension?** The same tarball ships a `run-receipts` CLI that works against any running eve app, and against recorded streams, so you can install it in any project and leave the agent unmounted. Add `--agent Atlas` to `fetch` or `render` to match the example's main agent name.
 
 ```bash
-node run-receipts/packages/run-receipts/dist/cli.mjs watch http://127.0.0.1:2000 <sessionId>   # live view of that run on 127.0.0.1:4747, no install in the agent
-node run-receipts/packages/run-receipts/dist/cli.mjs fetch http://127.0.0.1:2000 <sessionId>   # receipt + transcript + JSON (add --raw for the unredacted streams)
-node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o receipt.html   # from saved NDJSON streams
+pnpm exec run-receipts watch http://127.0.0.1:2000 <sessionId>   # live view of that run on 127.0.0.1:4747, nothing mounted in the agent
+pnpm exec run-receipts fetch http://127.0.0.1:2000 <sessionId>   # receipt + transcript + JSON (add --raw for the unredacted streams)
+pnpm exec run-receipts render session_*.ndjson -o receipt.html   # from saved NDJSON streams
 ```
+
+With npm, use `npx --no-install run-receipts` in place of `pnpm exec run-receipts`.
 
 ## How it hooks into eve
 
@@ -74,7 +75,7 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 - **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. Each bracket closes on the row where the parent recorded that sub-agent's return: **got the result from** for a successful return, or **got no result from** for a failed, denied or cancelled one. Successful results from the same hand-off that are next to each other in time order share a row, unless a phase marker (dropped before rendering) sits between them (**got the results from**). Returns with another row between them, and failed or cancelled returns, get their own row. A lane with no recorded result stays open and ends in **No return recorded**.
 - **Failures and warnings.** Failed calls and failing test runs are red. Test badges come from the runner's own summary (`2 of 9 failed`, from node:test, Jest, Vitest or pytest output); a test command that exits non-zero without a parsed failure count gets a red `exit N` badge instead. When eve reports that the test tool call itself failed, the underlying badge text is *failed*, but the receipt and live view show the row's result as **FAIL**; a denied or cancelled test call gets a warning badge with that outcome, in the normal text color. A non-zero exit from a command that isn't a test run, or a denied or cancelled call, is a warning, shown in the normal text color (only failures are red).
 - **Diff counts only when they're attributable.** `edit_file` has its own before and after text. A new file counts its lines. A rewrite gets counts only if the receipt saw the full previous content from an untruncated `read_file` or an earlier write in the same session. Shell commands never get counts, and because a command may have changed any file, the receipt forgets that session's earlier file contents after one. A failed, denied or cancelled `write_file` or `edit_file` makes the receipt forget only that file's earlier contents. It can't see writes made by another sub-agent in a shared workspace, so a rewrite's count assumes nobody else touched the file. A diff too large to compute exactly shows no count rather than a guess.
-- **Totals.** Sub-agent usage counts once in token and cost totals, using the parent’s rollup only when the receipt read no facts from that child session. *Files changed* counts files the agent wrote or edited with file tools, and only edits that went through (shell writes can't be attributed); *files only read* are listed separately; a read counts as soon as it is requested, so a failed or denied read can appear there. *Failed steps* counts every row that failed during the run, including a test run that a later fix turned green; the summary line shows the badge of the most recent test run that has one, which can be a parsed test count (`2 of 9 failed`, `9 passed`), an exit-code badge (`exit 2`) when a test command exits non-zero without a parsed failure count, *failed* when eve reports that the test tool call itself failed, or the plain text `denied` or `cancelled` for a denied or cancelled test call.
+- **Totals.** Sub-agent usage counts once in token and cost totals, using the parent’s rollup only when the receipt read no facts from that child session. *Files changed* counts files the agent wrote or edited with file tools (`write_file`, `edit_file`), and only edits that went through. It is not a workspace diff: a file changed by a shell command can't be attributed and isn't counted. The receipt footer and the live view's finished footer label the count *Files changed (via file tools)* and the line total *Lines (via file tools)*, and the transcript ends its `Changed` and `Lines` rows with the same words; *files only read* are listed separately; a read counts as soon as it is requested, so a failed or denied read can appear there. *Failed steps* counts every row that failed during the run, including a test run that a later fix turned green; the summary line shows the badge of the most recent test run that has one, which can be a parsed test count (`2 of 9 failed`, `9 passed`), an exit-code badge (`exit 2`) when a test command exits non-zero without a parsed failure count, *failed* when eve reports that the test tool call itself failed, or the plain text `denied` or `cancelled` for a denied or cancelled test call.
 - **PRs.** A PR link is usually found when a tool result includes a GitHub pull-request URL, but this isn't guaranteed (see [Limitations](#limitations)). When the row's action is the generic *used*, it changes to *opened* only for a tool whose name says it opens or creates PRs (`open_pr`, `create_pull_request`, …), or to *linked* for any other tool (`get_pr`, `list_prs`, …). A shell command keeps its own action (*ran*, or *ran the tests*) and still gets the PR link. A non-shell tool can return `stub: true` to mark a stand-in, and the link then reads `PR #218 (stub)`. A PR link found in shell output is never marked as a stub.
 - **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Inferred phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names its phases this way), inference stops and phases change only when it calls the tool again (an explicit call can move back, for example from Test to Build).
 - **Failure details.** Open the separate **[+] failure details** disclosure to see available details such as redacted failing test names (`✖ …`, `not ok …`). The transcript prints these details under the row.
@@ -121,6 +122,7 @@ Set `dir: false` to skip writing files to disk. Receipt routes remain available.
 The demo’s `--pace` sets a base beat of 1400 ms by default. Scripted steps can wait fractions or multiples of a beat. The `timeScale` option, set through `DEMO_TIME_SCALE`, stretches the receipt’s clock so one beat reads as one minute. Use `--pace 0` to skip scripted waits and keep wall-clock timestamps.
 
 ```bash
+git clone https://github.com/nhodges/run-receipts && cd run-receipts
 pnpm install && pnpm build
 pnpm demo                         # one run; prints the transcript and writes the receipt
 node examples/coding-agent/scripts/demo.mjs --keep              # keeps eve dev running so you can open the live view
@@ -131,11 +133,18 @@ To use a real model, change `model` in `examples/coding-agent/agent/agent.ts` to
 
 ## Develop
 
+Clone and build with pnpm 10. This is also how you run the example.
+
 ```bash
+git clone https://github.com/nhodges/run-receipts && cd run-receipts
 pnpm install
 pnpm build        # live bundle → eve extension build → core + CLI
 pnpm test         # golden tests over a recorded eve run, plus fold, render and access tests
 ```
+
+On a clean checkout, `pnpm install` may warn “Failed to create bin ... dist/cli.mjs”. The warning is harmless because `pnpm build` creates the CLI.
+
+Releases are cut by pushing a `v*` tag: [`release.yml`](.github/workflows/release.yml) runs the CI checks, packs `packages/run-receipts` with `npm pack` and attaches `run-receipts-<version>.tgz` to a GitHub Release. Nothing is published to npm.
 
 The golden fixtures in `packages/run-receipts/test/fixtures/` are real eve 1.10.0 streams recorded with `run-receipts fetch`: `coding-run` has a parent session and two sub-agent sessions from the example, and `probe` is a separate run with one sub-agent session from a different eve agent.
 

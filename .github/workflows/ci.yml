@@ -29,6 +29,8 @@ jobs:
               if (!files.some(({ path }) => path === name)) throw new Error(`Missing ${name} from npm package`);
             }
           '
+      - name: pack the tarball and install it into a clean project
+        run: bash .github/scripts/verify-tarball.sh "$RUNNER_TEMP/pack"
       - run: pnpm --filter run-receipts typecheck
       - run: pnpm --filter run-receipts test
       - run: pnpm --filter coding-agent typecheck

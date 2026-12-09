@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { foldReceipt } from "../extension/lib/fold.ts";
 import { renderReceiptHtml } from "../extension/lib/html.ts";
-import { renderParts, updateWrappedResults } from "../extension/lib/render.ts";
+import { footHtml, renderParts, updateWrappedResults } from "../extension/lib/render.ts";
 import { renderLiveHtml } from "../extension/lib/live.ts";
+import { renderTranscript } from "../extension/lib/text.ts";
 import { checkAccess } from "../extension/lib/access.ts";
 import { golden, loadDir, stream } from "./helpers.ts";
 
@@ -292,4 +293,23 @@ test("token access: an empty ?token= does not shadow a valid Bearer header", () 
   const cfg = { access: "token" as const, token: "s3cret-test-value-123" };
   assert.equal(checkAccess(req("http://x.test/r?token=", { authorization: "Bearer s3cret-test-value-123" }), cfg), undefined);
   assert.equal(checkAccess(req("http://x.test/r?token=wrong"), cfg)?.status, 404);
+});
+
+test("file and line totals say they come from file tools, not a workspace diff", () => {
+  const receipt = foldReceipt([
+    stream("s_root", [
+      ["call.requested", { callId: "sh", capability: { kind: "tool", name: "bash" }, input: { command: "echo hi > shell.txt" }, owner: { runId: "r" } }],
+      ["call.settled", { callId: "sh", outcome: "completed", output: { exitCode: 0, stdout: "" } }],
+      ["turn.settled", { turnId: "turn_0", outcome: "completed" }],
+    ]),
+  ], { final: true });
+  // The shell write is not attributable, so the total is 0 and the label says where the number comes from.
+  assert.match(renderReceiptHtml(receipt, { timeZone: "UTC" }), /<dt>Files changed \(via file tools\)<\/dt><span[^>]*><\/span><dd>0<\/dd>/);
+  assert.match(renderTranscript(receipt, { timeZone: "UTC" }), /^Changed       none \(via file tools\)$/m);
+
+  const recorded = foldReceipt(loadDir("coding-run"), { final: true });
+  assert.match(renderReceiptHtml(recorded, { timeZone: "UTC" }), /<dt>Lines \(via file tools\)<\/dt>/);
+  // The live view prints this same footer once the run is done.
+  assert.match(footHtml(recorded, { timeZone: "UTC" }, false), /<dt>Files changed \(via file tools\)<\/dt>/);
+  assert.match(renderTranscript(recorded, { timeZone: "UTC" }), /^Lines         \+23 -6 \(via file tools\)$/m);
 });

@@ -1,6 +1,6 @@
 {
   "name": "run-receipts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Activity-log receipts for eve agent runs: a live timeline while the agent works, and a self-contained HTML receipt when it's done.",
   "license": "MIT",
   "type": "module",

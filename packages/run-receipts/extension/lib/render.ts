@@ -144,9 +144,9 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, offline = true): 
   rows.push(["Duration", formatDuration(t.durationMs)]);
   rows.push(["Agents", String(r.agents.length) + (t.subagents ? ` (${t.subagents} sub-agent${t.subagents === 1 ? "" : "s"})` : "")]);
   const changed = t.filesChanged ?? [];
-  rows.push(["Files changed", String(changed.length)]);
+  rows.push(["Files changed (via file tools)", String(changed.length)]);
   if (t.files.length > changed.length) rows.push(["Files only read", String(t.files.length - changed.length)]);
-  if (t.added || t.removed) rows.push(["Lines", `+${t.added} −${t.removed}`]);
+  if (t.added || t.removed) rows.push(["Lines (via file tools)", `+${t.added} −${t.removed}`]);
   if (t.failed || t.warnings) rows.push(["Failed steps / warnings", `${t.failed} / ${t.warnings}`]);
   if (t.inputTokens || t.outputTokens) rows.push(["Tokens in / out", `${t.inputTokens.toLocaleString("en-US")} / ${t.outputTokens.toLocaleString("en-US")}`]);
   if (t.costUsd !== undefined) rows.push(["Cost", `$${t.costUsd.toFixed(4)}`]);

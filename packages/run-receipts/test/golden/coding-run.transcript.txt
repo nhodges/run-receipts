@@ -37,9 +37,9 @@ SHIP
 
 ------------------------------------------------
 Agents        Atlas, Reviewer, Docs
-Changed       README.md, src/invoice.js, src/money.js
+Changed       README.md, src/invoice.js, src/money.js (via file tools)
 Only read     src/format.js, test/invoice.test.js
-Lines         +23 -6
+Lines         +23 -6 (via file tools)
 Failed steps  1 · warnings 0
 Tokens        14410 in / 816 out
 Model         run-receipts-demo/scripted-coding-run, run-receipts-demo/scripted-docs, run-receipts-demo/scripted-reviewer
