@@ -80,7 +80,7 @@ test("agent codes match their lane pattern and resolve collisions", () => {
 test("fork and merge use the same patterned brackets through interleaved rows", () => {
   const full = foldReceipt(loadDir("coding-run"), { final: true });
   const { rows, gutterWidth } = renderParts(full);
-  assert.equal(gutterWidth, 38);
+  assert.equal(gutterWidth, 46);
   const fork = rows.findIndex((r) => r.cls.includes("k-fork"));
   const merge = rows.findIndex((r) => r.cls.includes("k-merge"));
   for (const stroke of ["solid", "dashed"]) {
@@ -93,6 +93,19 @@ test("fork and merge use the same patterned brackets through interleaved rows", 
   }
   const early = renderParts({ ...full, working: true, entries: full.entries.slice(0, 3) });
   assert.equal(early.gutterWidth, gutterWidth);
+});
+
+test("a fork has boxed agent codes before the child lanes arrive", () => {
+  const full = foldReceipt(loadDir("coding-run"), { final: true });
+  const fork = full.entries.find((e) => e.kind === "fork")!;
+  const entries = full.entries.slice(0, full.entries.indexOf(fork) + 1);
+  const { rows } = renderParts({ ...full, working: true, entries });
+  const row = rows.find((r) => r.entry === fork.id)!;
+  assert.doesNotMatch(row.gutter, /rr-bracket/);
+  const pending = renderParts({ ...full, working: true, entries: [
+    ...entries.slice(0, -1), { ...fork, chips: fork.chips.map((chip) => ({ ...chip, agent: undefined })) },
+  ] }).rows.find((r) => r.entry === fork.id)!;
+  assert.match(pending.main, /rr-code pending"[^>]*>RV<.* and <span class="rr-code pending"[^>]*>DC</);
 });
 
 test("third and fourth concurrent lanes use dotted and double strokes", () => {
@@ -134,20 +147,23 @@ test("an item has a tooltip only when it says more than its label", async () => 
   assert.match(row("node --test --test-reporter=spec test/*.test.js"), /<div class="rr-line" title="node --test --test-reporter=spec test\/\*\.test\.js">/);
 });
 
-test("line arrival retains the 2px highlight with reduced motion", async () => {
+test("line arrival highlights the full row and respects reduced motion", async () => {
   const { RECEIPT_CSS } = await import("../extension/lib/styles.ts");
-  assert.match(RECEIPT_CSS, /\.rr-row\.enter[^{}]+::after\{[^}]*height:2px;[^}]*tt-highlight/);
-  assert.match(RECEIPT_CSS, /prefers-reduced-motion:no-preference\)\{\s*\.rr-row\.enter \.rr-line\{animation:tt-print/);
+  assert.match(RECEIPT_CSS, /\.rr-row\.enter\{background:/);
+  assert.match(RECEIPT_CSS, /prefers-reduced-motion:no-preference\)\{\s*\.rr-row\.enter\{animation:tt-print/);
   assert.match(RECEIPT_CSS, /prefers-color-scheme:dark/);
   assert.doesNotMatch(RECEIPT_CSS, /blur\(|rr-halo|rr-thumb/);
 });
 
-test("only finished offline receipts receive a stamp and barcode", () => {
+test("finished receipts receive a deterministic stamp and barcode", () => {
   const full = foldReceipt(loadDir("coding-run"), { final: true });
   const finished = renderReceiptHtml(full);
   assert.match(finished, /class="rr rr-finished"/);
   assert.match(finished, /class="rr-stamp">Completed<small>9\/9 PASSED<\/small>/);
-  assert.match(finished, /class="rr-barcode"/);
+  const barcode = (html: string) => html.match(/<div class="rr-barcode".*?<\/div>/)?.[0];
+  assert.ok(barcode(finished));
+  assert.equal(barcode(renderReceiptHtml(full)), barcode(finished));
+  assert.notEqual(barcode(renderReceiptHtml({ ...full, sessionId: "session_another" })), barcode(finished));
   const failed = renderReceiptHtml({ ...full, outcome: "failed" });
   assert.match(failed, /class="rr-stamp fail">FAILED/);
   for (const html of [renderReceiptHtml({ ...full, working: true }), renderLiveHtml({ sessionId: full.sessionId })]) {
@@ -223,7 +239,7 @@ test("an unknown time zone falls back to the host zone instead of throwing", asy
 
 test("outcome line notes failed steps that happened earlier in a completed run", () => {
   const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true }), { timeZone: "UTC" });
-  assert.match(html, /Completed · tests: 9 passed · 1 failed step along the way/);
+  assert.match(html, /Completed ·&nbsp;tests: 9 passed ·&nbsp;1 failed step along the way/);
 });
 
 test("token access: an empty ?token= does not shadow a valid Bearer header", () => {

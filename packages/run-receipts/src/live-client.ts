@@ -1,6 +1,6 @@
 // Browser side of the live view. Bundled into one inline script by scripts/build.mjs.
 // It renders receipts the server already folded and redacted (see extension/lib/live-feed.ts).
-import { footHtml, lineCount, renderParts } from "../extension/lib/render.ts";
+import { footHtml, joinAgentNames, lineCount, renderParts, resultLabel, runStatus } from "../extension/lib/render.ts";
 import { parseNdjson } from "../extension/lib/ndjson.ts";
 import { connectionView, headerStatus, isInstant, isRefusal, isSettling, refusalText, revealStep, SETTLE_MS, STAGGER_MS } from "../extension/lib/live-status.ts";
 import type { Receipt } from "../extension/lib/types.ts";
@@ -16,10 +16,11 @@ interface LiveConfig {
 
 const cfg: LiveConfig = JSON.parse(document.getElementById("rr-config")!.textContent!);
 const root = document.querySelector<HTMLElement>(".rr")!;
-const tape = root.querySelector<HTMLElement>(".rr-tape")!;
 const body = root.querySelector<HTMLElement>(".rr-body")!;
 const list = root.querySelector<HTMLOListElement>(".rr-list")!;
 const head = root.querySelector<HTMLElement>(".rr-head-slot")!;
+const runTitle = root.querySelector<HTMLElement>(".rr-run-title")!;
+const runState = root.querySelector<HTMLElement>(".rr-run-state")!;
 const foot = root.querySelector<HTMLElement>(".rr-foot-slot")!;
 const printer = root.querySelector<HTMLElement>(".rr-printer")!;
 const state = printer.querySelector<HTMLElement>(".rr-pstate")!;
@@ -30,6 +31,7 @@ let jammed = false;
 let reconnecting = false;
 let visibleEvents = 0;
 let receivedAt = 0;
+let failure = "";
 let lastFoot = "";
 const themeBtn = document.getElementById("rr-theme");
 themeBtn?.addEventListener("click", () => {
@@ -40,8 +42,6 @@ themeBtn?.addEventListener("click", () => {
 });
 const jump = root.querySelector<HTMLButtonElement>(".rr-jump")!;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const FEED_MS = 160;
 
 interface Row { el: HTMLLIElement; gutter: string; main: string; cls: string; born: number }
 let latest: Receipt | undefined;
@@ -55,46 +55,18 @@ let lastReveal = -Infinity;
 let lastAppend: number | undefined;
 let scheduled = false;
 let pinned = true;
-let tween = 0;
-let scrollId = 0;
 const later = (ms: number) => window.setTimeout(schedule, ms);
 
 body.addEventListener("scroll", () => {
-  if (!tween) {
-    pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
-    if (pinned) jump.classList.remove("show");
-  }
+  pinned = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+  if (pinned) jump.classList.remove("show");
 });
-// The reader's own scrolling always wins over a scroll in progress.
-for (const type of ["wheel", "touchstart", "pointerdown"] as const) body.addEventListener(type, () => { tween = 0; }, { passive: true });
 addEventListener("resize", () => {
-  if (pinned) body.scrollTop = body.scrollHeight;
+  if (pinned) scrollToEnd();
 });
 
-/** Feed the tape in three steps, or jump straight to the end with reduced motion. */
-function scrollToEnd(): boolean {
-  const from = body.scrollTop;
-  const dist = body.scrollHeight - body.clientHeight - from;
-  if (dist < 1) return false;
-  if (reduced()) {
-    body.scrollTop = from + dist;
-    return false;
-  }
-  const id = tween = ++scrollId;
-  const t0 = performance.now();
-  const step = (now: number) => {
-    if (tween !== id) return;
-    const p = Math.min(1, Math.max(0, now - t0) / FEED_MS);
-    const feed = Math.floor(p * 3) / 3;
-    // Follow the real bottom: the log can still grow while the scroll runs.
-    body.scrollTop = from + (body.scrollHeight - body.clientHeight - from) * feed;
-    if (p < 1) requestAnimationFrame(step);
-    else {
-      tween = 0;
-    }
-  };
-  requestAnimationFrame(step);
-  return true;
+function scrollToEnd(): void {
+  body.scrollTop = body.scrollHeight;
 }
 
 // Keep newly opened failure details inside the visible tape.
@@ -127,14 +99,13 @@ function updateCount() {
   if (!latest || printer.hidden) return;
   const elapsed = Math.max(0, Math.floor((latest.totals.durationMs + performance.now() - receivedAt) / 1000));
   const time = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
-  count.textContent = `${lineCount(visibleEvents)} · ${time}`;
+  count.textContent = `${lineCount(visibleEvents)} · ${time}${failure ? ` · ${failure}` : ""}`;
 }
 window.setInterval(updateCount, 1000);
 
 function render() {
   const receipt = latest;
   if (!receipt) return;
-  const previousHeight = tape.offsetHeight;
   const now = performance.now();
   const motion = !reduced();
 
@@ -161,8 +132,11 @@ function render() {
   visibleEvents = entries.filter((e) => e.kind !== "open").length;
   const active = entries.findLast((e) => e.status === "running" && e.kind !== "ask");
   const newest = entries.at(-1);
+  const failed = entries.filter((e) => e.status === "failed").length;
+  const lastTest = entries.findLast((e) => e.kind === "test" && e.status !== "running");
+  const testFailure = lastTest?.status === "failed" ? resultLabel(lastTest) : "";
+  failure = /^\d+\/\d+ FAIL$/.test(testFailure) ? testFailure : failed ? `${failed} FAIL` : "";
   const status = headerStatus({
-    events: visibleEvents,
     done,
     running: Boolean(active),
     msSinceAppend: lastAppend === undefined ? undefined : now - lastAppend,
@@ -170,20 +144,25 @@ function render() {
   const printing = !jammed && status.printing;
   const current = status.printing ? active ?? newest : newest;
   const name = receipt.agents.find((a) => a.id === current?.agent)?.name;
-  const activity = current && [name, current.action, ...current.chips.map((item) => item.label)].filter(Boolean).join(" ");
+  const labels = current?.chips.map((item) => item.label) ?? [];
+  const targets = current?.chips.every((item) => item.kind === "agent") ? joinAgentNames(labels) : labels.join(" ");
+  const activity = current && [name, current.action, targets].filter(Boolean).join(" ");
   const label = jammed ? "Paper jam" : status.text;
   if (state.textContent !== label) state.textContent = label;
   doing.textContent = jammed ? (reconnecting ? "Reconnecting…" : "Connection closed") : activity ?? "";
   doing.title = doing.textContent;
   printer.hidden = done;
-  printer.classList.toggle("is-printing", printing);
   printer.classList.toggle("is-jammed", jammed);
+  printer.classList.toggle("is-live", !jammed && !done);
   root.classList.toggle("rr-printing", printing);
   root.classList.toggle("rr-settled", done);
   updateCount();
 
   const parts = renderParts(visible, { timeZone: cfg.timeZone });
   const wasPinned = pinned;
+  if (runTitle.textContent !== parts.title) runTitle.textContent = parts.title;
+  const compactState = done ? runStatus(receipt) : jammed ? label : "Live";
+  if (runState.textContent !== compactState) runState.textContent = compactState;
   root.style.setProperty("--rr-gutter", `${parts.gutterWidth}px`);
   const headChanged = head.innerHTML !== parts.head;
   if (headChanged) head.innerHTML = parts.head;
@@ -216,7 +195,7 @@ function render() {
       cur.el.firstElementChild!.outerHTML = row.gutter;
       cur.gutter = row.gutter;
     }
-    const settling = !done && !isNew && isSettling(now - cur.born);
+    const settling = !done && !isNew && !row.cls.includes("k-fork") && isSettling(now - cur.born);
     if (!settling) {
       if (cur.cls !== row.cls) {
         cur.el.className = row.cls + (cur.el.classList.contains("enter") ? " enter" : "");
@@ -244,18 +223,8 @@ function render() {
   }
   const empty = root.querySelector<HTMLElement>(".rr-empty");
   if (empty) empty.hidden = parts.rows.length > 0;
-  if (wasPinned && changed) {
-    const scrolling = scrollToEnd();
-    const growth = tape.offsetHeight - previousHeight;
-    if (!scrolling && motion && growth > 0 && step.now.length && !opening && !done) {
-      tape.animate([{ transform: `translateY(${Math.min(growth, 28)}px)` }, { transform: "none" }], {
-        duration: FEED_MS,
-        easing: "steps(3, end)",
-      });
-    }
-  } else if (!wasPinned && step.now.length) {
-    jump.classList.add("show");
-  }
+  if (wasPinned && (changed || done)) scrollToEnd();
+  else if (!wasPinned && step.now.length) jump.classList.add("show");
 }
 
 function connectionStatus(text: string, retry = false): void {
@@ -265,6 +234,7 @@ function connectionStatus(text: string, retry = false): void {
   if (latest) schedule();
   else {
     state.textContent = jammed ? "Paper jam" : "Waiting";
+    runState.textContent = state.textContent;
     doing.textContent = jammed && retry ? "Reconnecting…" : "";
     printer.classList.toggle("is-jammed", jammed);
   }

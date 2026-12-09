@@ -1,5 +1,5 @@
 import type { Receipt } from "./types.ts";
-import { esc, footHtml, renderParts, rowsHtml, type RenderOptions } from "./render.ts";
+import { esc, footHtml, renderParts, rowsHtml, runStrip, type RenderOptions } from "./render.ts";
 import { renderTranscript } from "./text.ts";
 import { RECEIPT_CSS } from "./styles.ts";
 
@@ -60,8 +60,9 @@ export function renderReceiptHtml(receipt: Receipt, opts: HtmlOptions = {}): str
 <body class="rr-page">
 <div class="rr${receipt.working ? "" : " rr-finished"}"${theme} style="${maxH}--rr-gutter:${parts.gutterWidth}px">
 <section class="rr-tape" aria-label="Run receipt">
-<div class="rr-body" tabindex="0" role="region" aria-label="Run log">
+<div class="rr-body${opts.maxHeight ? "" : " rr-body-full"}" tabindex="0" role="region" aria-label="Run log">
 ${parts.head}
+${runStrip(receipt)}
 ${list}
 ${footHtml(receipt, opts)}
 </div>

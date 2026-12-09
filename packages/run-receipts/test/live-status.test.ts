@@ -33,10 +33,10 @@ test("retry delay backs off and is capped", () => {
 });
 
 test("the printer shows the current state as rows arrive, settle and finish", () => {
-  assert.equal(headerStatus({ events: 0, done: false, running: false }).text, "Waiting");
-  assert.equal(headerStatus({ events: 5, done: false, running: true }).text, "Printing");
-  assert.equal(headerStatus({ events: 5, done: false, running: false }).text, "Ready");
-  assert.equal(headerStatus({ events: 5, done: true, running: true }).printing, false);
+  assert.equal(headerStatus({ done: false, running: false }).text, "Live");
+  assert.equal(headerStatus({ done: false, running: true }).text, "Printing");
+  assert.equal(headerStatus({ done: false, running: false }).text, "Live");
+  assert.deepEqual(headerStatus({ done: true, running: true }), { text: "Done", printing: false });
   assert.equal(isInstant("note"), true);
   assert.equal(isInstant("merge"), true);
   assert.equal(isInstant("open"), true);
@@ -45,7 +45,7 @@ test("the printer shows the current state as rows arrive, settle and finish", ()
 
 test("a line settles in the same instant its print period ends", () => {
   for (const ms of [0, 1, 219, 220, 490, 650, 699, 700, 701, 820, 5000]) {
-    const printing = headerStatus({ events: 10, done: false, running: false, msSinceAppend: ms }).printing;
+    const printing = headerStatus({ done: false, running: false, msSinceAppend: ms }).printing;
     assert.equal(isSettling(ms), printing, `${ms} ms after the row appeared`);
   }
 });

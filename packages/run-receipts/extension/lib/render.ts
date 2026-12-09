@@ -16,7 +16,7 @@ export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ES
 const LANE_GAP = 10;
 const PATTERNS = ["solid", "dashed", "dotted", "double"] as const;
 const pattern = (col: number) => PATTERNS[(col - 1) % PATTERNS.length] ?? "solid";
-export const gutterWidthFor = (cols: number) => Math.max(38, (cols - 1) * LANE_GAP + 6);
+export const gutterWidthFor = (cols: number) => Math.max(46, (cols - 1) * LANE_GAP + 14);
 
 const KIND_LABEL: Record<string, string> = {
   read: "Read", search: "Search", edit: "Edit", tool: "Tool", test: "Test", fork: "Hand-off", merge: "Merge",
@@ -115,7 +115,16 @@ export function layoutLanes(receipt: Receipt, items: Item[]): { lanes: LaneGeo[]
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
-export function footHtml(r: Receipt, opts: RenderOptions = {}, finish = !r.working): string {
+function separated(parts: string[]): string {
+  return parts.filter(Boolean).map(esc).join(" ·&nbsp;");
+}
+
+export function runStatus(receipt?: Receipt): string {
+  return !receipt ? "Waiting" : receipt.working ? "Live" : cap(receipt.outcome ?? "done");
+}
+
+export function footHtml(r: Receipt, opts: RenderOptions = {}, offline = true): string {
+  const finish = !r.working;
   const t = r.totals;
   const rows: Array<[string, string]> = [];
   if (r.startedAt) rows.push(["Started", `${formatTime(r.startedAt, { ...opts, clock24: true }, true)}`]);
@@ -128,11 +137,11 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, finish = !r.worki
   if (t.failed || t.warnings) rows.push(["Failed steps / warnings", `${t.failed} / ${t.warnings}`]);
   if (t.inputTokens || t.outputTokens) rows.push(["Tokens in / out", `${t.inputTokens.toLocaleString("en-US")} / ${t.outputTokens.toLocaleString("en-US")}`]);
   if (t.costUsd !== undefined) rows.push(["Cost", `$${t.costUsd.toFixed(4)}`]);
-  const status = r.working ? "in progress" : r.outcome ?? "settled";
+  const status = r.working ? "in progress" : runStatus(r);
   const lastTest = [...r.entries].reverse().find((e) => e.kind === "test" && e.badge);
   const prs = r.entries.flatMap((e) => e.chips.filter((c) => c.kind === "pr").map((c) => c.label));
   const failedSteps = t.failed ? `${t.failed} failed step${t.failed === 1 ? "" : "s"} along the way` : "";
-  const summary = [cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", failedSteps, ...prs].filter(Boolean).join(" · ");
+  const summary = separated([cap(status), lastTest?.badge?.text ? `tests: ${lastTest.badge.text}` : "", failedSteps, ...prs]);
   const body = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt>${leader}<dd>${esc(v)}</dd></div>`).join("");
   const agentRows = r.agents.map((agent) => {
     const steps = r.entries.filter((e) => e.agent === agent.id && e.kind !== "open").length;
@@ -145,8 +154,8 @@ export function footHtml(r: Receipt, opts: RenderOptions = {}, finish = !r.worki
   const outcome = /^(failed|error)$/i.test(status) ? "FAILED" : cap(status);
   const stamp = finish ? `<div class="rr-stamp${outcome === "FAILED" ? " fail" : ""}">${esc(outcome)}${lastTest ? `<small>${esc(resultLabel(lastTest).replace(/ PASS$/, " PASSED"))}</small>` : ""}</div>` : "";
   const barcode = finish ? barcodeHtml(r.sessionId) : "";
-  const fine = `<p class="rr-fine">${esc(r.sessionId)}<br>${r.eveVersion ? `eve ${esc(r.eveVersion)} · ` : ""}run receipts${finish ? " · printed offline, no network" : ""}</p>`;
-  return `<footer class="rr-foot" aria-label="Run totals"><details class="rr-details"${opts.footOpen === false ? "" : " open"}><summary class="rr-sum">${esc(summary)}</summary><dl>${body}</dl><table><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Steps</th></tr></thead><tbody>${agentRows}</tbody></table>${models}</details><div class="rr-grand"><span>Total</span>${leader}<span>${t.events} ${t.events === 1 ? "event" : "events"}<small>in ${formatDuration(t.durationMs)}</small></span></div>${stamp}${barcode}${fine}</footer>`;
+  const fine = `<p class="rr-fine">${esc(r.sessionId)}<br>${separated([r.eveVersion ? `eve ${r.eveVersion}` : "", "run receipts", finish && offline ? "printed offline, no network" : ""])}</p>`;
+  return `<footer class="rr-foot" aria-label="Run totals"><details class="rr-details"${opts.footOpen === false ? "" : " open"}><summary class="rr-sum">${summary}</summary><dl>${body}</dl><table><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Steps</th></tr></thead><tbody>${agentRows}</tbody></table>${models}</details><div class="rr-grand"><span>Total</span>${leader}<span>${t.events} ${t.events === 1 ? "event" : "events"}<small>in ${formatDuration(t.durationMs)}</small></span></div>${stamp}${barcode}${fine}</footer>`;
 }
 
 const leader = '<span class="rr-leader" aria-hidden="true"></span>';
@@ -158,12 +167,12 @@ function barcodeHtml(id: string): string {
     hash ^= hash << 13;
     hash ^= hash >>> 17;
     hash ^= hash << 5;
-    return `<i style="width:${1 + (hash >>> 0) % 4}px"></i>`;
+    return `<i style="width:${1 + (hash >>> 0) % 3}px;margin-inline-end:${(hash >>> 8) % 3}px"></i>`;
   });
   return `<div class="rr-barcode" aria-hidden="true">${bars.join("")}</div>`;
 }
 
-function resultLabel(e: Entry): string {
+export function resultLabel(e: Entry): string {
   const label = e.badge?.text ?? "";
   const failed = label.match(/^(\d+) of (\d+) failed$/i);
   if (failed) return `${failed[1]}/${failed[2]} FAIL`;
@@ -173,24 +182,33 @@ function resultLabel(e: Entry): string {
   return label;
 }
 
+function agentCode(name: string): string {
+  const letters = name.toUpperCase().normalize("NFKD").replace(/[^A-Z]/g, "");
+  const first = letters[0] ?? "A";
+  return first + (letters.slice(1).replace(/[AEIOU]/g, "")[0] ?? letters[1] ?? first);
+}
+
+function agentMark(name: string, code: string, style: string): string {
+  return `<span class="rr-code ${style}" title="${esc(name)}" aria-hidden="true">${code}</span><span class="rr-sr">${esc(name)} </span>`;
+}
+
 function agentMarks(receipt: Receipt, lanes: LaneGeo[]): Map<string, string> {
   const columnByAgent = new Map(receipt.lanes.map((lane) => [lane.agent, lanes.find((l) => l.id === lane.id)?.col]));
   const used = new Set<string>();
   return new Map(receipt.agents.map((agent, index) => {
-    const letters = agent.name.toUpperCase().normalize("NFKD").replace(/[^A-Z]/g, "");
-    const first = letters[0] ?? "A";
-    const second = letters.slice(1).replace(/[AEIOU]/g, "")[0] ?? letters[1] ?? first;
-    let code = first + second;
-    for (let suffix = 1; used.has(code); suffix++) code = first + suffix;
+    const base = agentCode(agent.name);
+    let code = base;
+    for (let suffix = 1; used.has(code); suffix++) code = base[0] + String(suffix);
     used.add(code);
     const col = columnByAgent.get(agent.id) ?? index;
-    return [agent.id, `<span class="rr-code ${index === 0 ? "primary" : pattern(col)}" title="${esc(agent.name)}" aria-hidden="true">${code}</span><span class="rr-sr">${esc(agent.name)} </span>`];
+    return [agent.id, agentMark(agent.name, code, index === 0 ? "primary" : pattern(col))];
   }));
 }
 
 function itemHtml(item: Chip, marks: Map<string, string>): string {
   const mark = item.agent && marks.get(item.agent);
   if (mark) return mark;
+  if (item.kind === "agent") return agentMark(item.label, agentCode(item.label), "pending");
   const href = safeHref(item.href);
   const title = item.title && item.title !== item.label ? ` title="${esc(item.title)}"` : "";
   const body = `${item.kind === "cmd" ? "$ " : ""}${esc(item.label)}`;
@@ -199,12 +217,18 @@ function itemHtml(item: Chip, marks: Map<string, string>): string {
     : `<b${title}>${body}</b>`;
 }
 
+export function joinAgentNames(names: string[]): string {
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, marks = agentMarks(receipt, layoutLanes(receipt, itemsOf(receipt)).lanes)): string {
+  const chips = e.chips.map((item) => itemHtml(item, marks));
   const bits = [
     `<span class="rr-sr">${esc(KIND_LABEL[e.kind] ?? "Entry")}: </span>`,
     marks.get(e.agent) ?? "",
     esc(e.kind === "open" ? "No return recorded" : e.action),
-    ...e.chips.map((item) => itemHtml(item, marks)),
+    e.chips.every((item) => item.kind === "agent") ? joinAgentNames(chips) : chips.join(" "),
   ];
   const diff = e.diff && [
     e.diff.added ? `+${e.diff.added}` : "",
@@ -218,7 +242,7 @@ export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions, marks
   const name = receipt.agents.find((agent) => agent.id === e.agent)?.name ?? "Agent";
   const note = !e.quote ? "" : e.quoteStyle === "aside"
     ? `<p class="rr-aside">${quoteHtml(e.quote)}</p>`
-    : `<blockquote class="rr-note" data-from="${esc(`${KIND_LABEL[e.kind] ?? "Note"} · ${name}`)}">${quoteHtml(e.quote)}</blockquote>`;
+    : `<blockquote class="rr-note" data-from="${esc(`${e.kind === "note" ? "Annotation" : KIND_LABEL[e.kind] ?? "Note"} · ${name}`)}">${quoteHtml(e.quote)}</blockquote>`;
   return `<div class="rr-main"><div class="rr-line"${title}><span class="rr-item">${bits.join(" ")}<span class="rr-caret" aria-hidden="true"></span></span>${amount}</div>${detail}${note}</div>`;
 }
 
@@ -232,19 +256,29 @@ interface RowPart {
 
 interface BodyParts {
   head: string;
+  title: string;
   rows: RowPart[];
   gutterWidth: number;
 }
 
 export const lineCount = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 
+function tapeTitle(receipt?: Receipt): string {
+  return receipt?.task || (receipt ? "Untitled run" : "Live run");
+}
+
+export function runStrip(receipt?: Receipt): string {
+  return `<div class="rr-run"><span class="rr-run-title">${esc(tapeTitle(receipt))}</span><span class="rr-run-state">${esc(runStatus(receipt))}</span></div>`;
+}
+
 export function tapeHead(receipt?: Receipt, opts: RenderOptions = {}): string {
   const id = receipt?.sessionId ?? "";
-  const short = id.length > 14 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id;
+  const serial = id.replace(/^session_/i, "");
+  const short = serial.length > 14 ? `${serial.slice(0, 6)}…${serial.slice(-4)}` : serial;
   const opened = formatTime(receipt?.startedAt, { ...opts, clock24: true }, true);
   const count = receipt?.agents.length ?? 0;
   const meta = [opened && `Opened ${opened}`, count && `${count} agent${count === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
-  return `<header class="rr-head"><div class="rr-brand"><b>Run</b> Receipt</div><h1>${esc(receipt?.task || (receipt ? "Untitled run" : "Live run"))}</h1>${meta ? `<div class="rr-meta">${esc(meta)}</div>` : ""}${short ? `<div class="rr-meta" title="${esc(id)}">No. ${esc(short)}</div>` : ""}</header><div class="rr-cols" aria-hidden="true"><span>Time</span><span>Item</span><span>Result</span></div>`;
+  return `<header class="rr-head"><div class="rr-brand"><b>Run</b> Receipt</div><h1>${esc(tapeTitle(receipt))}</h1>${meta ? `<div class="rr-meta">${esc(meta)}</div>` : ""}${short ? `<div class="rr-meta" title="${esc(id)}">No. ${esc(short)}</div>` : ""}</header><div class="rr-cols" aria-hidden="true"><span>Time</span><span>Item</span><span>Result</span></div>`;
 }
 
 export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyParts {
@@ -255,6 +289,7 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
   for (const lane of lanes.slice(1)) {
     const last = lane.nodes.at(-1) ?? lane.fork;
     const end = lane.merge >= 0 ? lane.merge : last;
+    if (end === lane.fork) continue;
     for (let i = lane.fork; i <= end; i++) {
       const kind = i === lane.fork ? "start" : i === lane.merge ? "end" : lane.nodes.includes(i) ? "node" : "thru";
       const tip = i === last && lane.merge < 0 ? " tip" : "";
@@ -268,7 +303,7 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
     const time = e.at ? `<time datetime="${esc(e.at)}">${esc(formatTime(e.at, { ...opts, clock24: true }))}</time>` : "";
     return { key: e.id, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, gutter, main: time + entryHtml(e, receipt, opts, marks) };
   });
-  return { head: tapeHead(receipt, opts), rows, gutterWidth: gutterWidthFor(cols) };
+  return { head: tapeHead(receipt, opts), title: tapeTitle(receipt), rows, gutterWidth: gutterWidthFor(cols) };
 }
 
 export function rowsHtml(parts: BodyParts): string {

@@ -44,8 +44,6 @@ export const isInstant = (kind: string) => kind === "note" || kind === "merge" |
 export const isSettling = (msSinceBorn: number) => msSinceBorn < SETTLE_MS;
 
 export interface HeaderState {
-  /** Event rows on screen right now. */
-  events: number;
   /** The run is over and every row is on screen. */
   done: boolean;
   /** A visible step is still running. */
@@ -58,7 +56,7 @@ export interface HeaderState {
 export function headerStatus(s: HeaderState): { text: string; printing: boolean } {
   const inFlight = s.running || (s.msSinceAppend !== undefined && s.msSinceAppend < SETTLE_MS);
   const printing = !s.done && inFlight;
-  return { text: printing ? "Printing" : s.events ? "Ready" : "Waiting", printing };
+  return { text: s.done ? "Done" : printing ? "Printing" : "Live", printing };
 }
 
 /**
