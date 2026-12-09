@@ -68,22 +68,24 @@ addEventListener("resize", () => {
   else updateRunStrip();
 });
 
-function updateRunStrip(): void {
-  runSlot.hidden = head.getBoundingClientRect().bottom > body.getBoundingClientRect().top;
+function updateRunStrip(): number {
+  const scrolledPastTitle = body.getBoundingClientRect().top - head.querySelector("h1")!.getBoundingClientRect().top;
+  runSlot.hidden = scrolledPastTitle < 0;
+  return scrolledPastTitle;
 }
 
 function scrollToEnd(): void {
   body.scrollTop = body.scrollHeight;
-  updateRunStrip();
+  const scrolledPastTitle = updateRunStrip();
   if (runSlot.hidden || root.classList.contains("rr-settled")) return;
 
   // The tape has room below the last entry. Spend a little of it aligning the top edge.
-  const edge = runSlot.firstElementChild!.getBoundingClientRect().bottom + 8;
+  const edge = body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).scrollPaddingTop);
   const topRow = Array.from(list.children).find((row) => row.getBoundingClientRect().bottom > edge);
   if (!topRow) return;
   const overlap = edge - topRow.getBoundingClientRect().top;
   if (overlap > 0 && overlap <= 20) {
-    body.scrollTop -= Math.min(overlap, body.scrollTop - head.offsetHeight);
+    body.scrollTop -= Math.min(overlap, Math.floor(scrolledPastTitle));
   }
 }
 
