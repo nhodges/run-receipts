@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd -P .
+case "$PWD/" in
+  "$REAL_RUN_WORKSPACE/"*) ;;
+  *) exit 126 ;;
+esac
+npm_root=${REAL_RUN_NPM%/bin/npm-cli.js}
+if [ "${1:-}" = --workspace-file ]; then
+  set -- /run/real-run/node /run/real-run/workspace-files.mjs "$2"
+else
+  set -- /bin/bash "$@"
+fi
+exec /usr/bin/bwrap --unshare-all --die-with-parent --clearenv \
+  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+  --dev /dev --proc /proc --tmpfs /tmp \
+  --bind "$REAL_RUN_WORKSPACE" "$REAL_RUN_WORKSPACE" \
+  --ro-bind /dev/null "$REAL_RUN_WORKSPACE/.git" \
+  --ro-bind "$REAL_RUN_NODE" /run/real-run/node \
+  --ro-bind "$npm_root" /run/real-run/npm-package \
+  --symlink npm-package/bin/npm-cli.js /run/real-run/npm \
+  --ro-bind "$REAL_RUN_FILE_HELPER" /run/real-run/workspace-files.mjs \
+  --chdir "$PWD" --setenv HOME /tmp --setenv PATH /run/real-run:/usr/bin \
+  --setenv NO_COLOR 1 "$@"

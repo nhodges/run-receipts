@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="run-receipts">
+<title>Run receipt — Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+.rr{
+  --desk:#e6e1d5;--paper:#fcfaf4;--ink:#1d1b18;--muted:#5a554c;--faint:#6f695e;
+  --rule:#b9b2a2;--dots:#a69f90;--red:#b42318;--red-bg:#fbe9e5;--stamp:#0b6b4a;
+  --slot:#24221f;--slot-ink:#f1ece0;--slot-dim:#b8b1a2;--led:#58d39b;
+  --shadow:0 1px 1px #3c321e1f,0 10px 24px #3c321e24;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono","Roboto Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;
+  --inset:22px;--tail:24px;--lane-pitch:16px;--lane-start:10px;--lane-end:22px;
+  --time-width:42px;--badge-width:26px;--badge-gap:10px;--row-pad:8px;
+  --columns:var(--time-width) calc(var(--lane-start) + var(--lane-end) + var(--rr-lane-spans,1) * var(--lane-pitch)) minmax(0,1fr);
+  color-scheme:light;background:var(--desk);color:var(--ink);font:13px/20px var(--mono);font-variant-numeric:tabular-nums;
+  min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:40px 0;overflow-wrap:anywhere;
+}
+.rr[data-theme=dark]{
+  --desk:#0e0d0c;--paper:#27231e;--ink:#efe9dc;--muted:#b9b1a1;--faint:#b1a798;
+  --rule:#a39a89;--dots:#a39a89;--red:#ff8e7f;--red-bg:#3a1f1b;--stamp:#6fd3a7;
+  --slot:#2b2824;--slot-ink:#efe9dc;--slot-dim:#a39b8b;--activity:#b9b1a1;--live-time:#c2b9aa;--led:#58d39b;
+  --prose:#a49a89;--shadow:0 0 0 1px #ffffff20,0 12px 28px #0009;
+color-scheme:dark}
+@media (prefers-color-scheme:dark){.rr:not([data-theme]){
+  --desk:#0e0d0c;--paper:#27231e;--ink:#efe9dc;--muted:#b9b1a1;--faint:#b1a798;
+  --rule:#a39a89;--dots:#a39a89;--red:#ff8e7f;--red-bg:#3a1f1b;--stamp:#6fd3a7;
+  --slot:#2b2824;--slot-ink:#efe9dc;--slot-dim:#a39b8b;--activity:#b9b1a1;--live-time:#c2b9aa;--led:#58d39b;
+  --prose:#a49a89;--shadow:0 0 0 1px #ffffff20,0 12px 28px #0009;
+color-scheme:dark}}
+.rr-tape{position:relative;width:520px;max-width:100%;background:var(--desk);box-shadow:var(--shadow)}
+.rr-head::before,.rr-finished .rr-tape::after,.rr-settled .rr-tape::after{
+  content:"";position:absolute;left:0;right:0;height:8px;pointer-events:none;
+  background:linear-gradient(135deg,var(--paper) 25%,transparent 25%) 0 0/16px 16px,
+    linear-gradient(225deg,var(--paper) 25%,transparent 25%) 0 0/16px 16px;
+}
+.rr-head::before{inset-inline:calc(-1 * var(--inset));top:0;transform:scaleY(-1)}
+.rr-tape::after{bottom:-8px}
+.rr-head{position:relative;text-align:center;padding:22px 0 12px;background:var(--paper)}
+.rr-body{background:linear-gradient(var(--desk) 8px,var(--paper) 8px);background-attachment:local}
+.rr-head::before{background-color:var(--desk)}
+.rr-run-slot{position:sticky;top:0;height:0;z-index:2}
+.rr-run{display:flex;align-items:baseline;gap:12px;justify-content:space-between;
+  padding:8px 0 9px;background:var(--paper);font-size:11px;line-height:16px}
+.rr-run-slot .rr-run{position:absolute;inset:0 0 auto;margin:0;z-index:auto}
+.rr-run-slot .rr-run::before{content:"";position:absolute;inset:0 calc(-1 * var(--inset));pointer-events:none;z-index:-1;background:var(--paper)}
+.rr-body.is-snapped .rr-run::before{bottom:calc(-1 * var(--rr-run-clearance))}
+.rr-run::after{content:"";position:absolute;inset:auto 0 0;border-bottom:1px solid var(--rule);pointer-events:none}
+.rr-run-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rr-run-state{flex:none;color:var(--muted);text-transform:uppercase;font-weight:700}
+.rr-brand{font-size:11px;line-height:16px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted)}
+.rr-brand b{color:var(--ink)}
+.rr-head h1{font:700 19px/26px var(--mono);margin:8px 0 6px;letter-spacing:-.01em}
+.rr-meta{font-size:11px;line-height:17px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.rr-cols{display:grid;grid-template-columns:var(--columns) auto;border-top:3px double var(--ink);margin-top:12px;padding-top:10px;color:var(--faint);line-height:16px;letter-spacing:.1em;text-transform:uppercase}
+.rr-cols span{font-size:10.5px}
+.rr-cols span:nth-child(2){grid-column:3;padding-inline-start:calc(var(--badge-width) + var(--badge-gap))}
+.rr-cols span:last-child{grid-column:4;text-align:right}
+.rr-list{list-style:none;margin:0;padding:0}
+.rr-body{padding:0 var(--inset) var(--tail);max-height:var(--rr-max,none);overflow:auto;scroll-padding-bottom:26px}
+.rr-body-full{overflow:visible}
+.rr-phase,.rr-row{position:relative}
+.rr-phase h2{display:flex;align-items:center;gap:10px;margin:0;padding:15px 0 6px;font:700 11px/16px var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--ink)}
+.rr-phase h2::before,.rr-phase h2::after{content:"";flex:1;border-top:1px dashed var(--rule)}
+.rr-row{display:grid;grid-template-columns:var(--columns)}
+.rr-row time{grid-column:1;grid-row:1;color:var(--faint);font-size:11px;line-height:20px;padding-top:var(--row-pad);white-space:nowrap}
+.rr-live .rr-row time{color:var(--live-time,var(--faint))}
+.rr-gutter{position:absolute;left:calc(var(--time-width) + var(--lane-start));top:0;bottom:0}
+.rr-main{grid-column:3;grid-row:1;display:grid;grid-template-columns:var(--badge-width) minmax(0,1fr);
+  align-items:baseline;column-gap:var(--badge-gap);padding:var(--row-pad) 0;min-width:0}
+.rr-main:has(>.rr-aside,>.rr-note,>.rr-more){padding-bottom:14px}
+.rr-main>*{grid-column:2;min-width:0}
+.rr-main>.rr-badge{grid-column:1;grid-row:1}
+.rr-badge .rr-code{margin:0}
+.rr-line{grid-row:1;display:flex;flex-wrap:wrap;align-items:baseline;row-gap:4px;line-height:20px}
+.rr-item{min-width:0;color:var(--ink)}
+.rr-line:has(>.rr-diff){flex-wrap:nowrap}
+.rr-line:has(.rr-agent-list){line-height:24px}
+.rr-agent-tail{white-space:nowrap}
+.rr-agent-list,.rr-token{display:inline-block;max-width:100%;vertical-align:baseline}
+.rr-agent-list .rr-code{font-size:10px;line-height:12px;margin:0 3px}
+.rr-token{position:relative}
+.rr-command{white-space:normal}
+.rr-amount{display:flex;align-items:baseline;flex:1 0 auto;min-width:0;max-width:100%;justify-content:flex-end}
+.rr-item b,.rr-item a{font-weight:700;color:var(--ink)}
+.rr-leader{flex:1;min-width:3px;margin:0 6px;border-bottom:1px dotted var(--dots);transform:translateY(-4px)}
+.rr-result{min-width:0;text-align:right}
+.rr-diff .rr-result,.k-test .rr-result{white-space:nowrap;overflow-wrap:normal}
+.rr-line.result-wrapped .rr-leader{visibility:hidden}
+.rr-amount .rr-leader{container-type:inline-size;min-width:0;border:0}
+.k-test .rr-leader{min-width:16px}
+@container (min-width:16px){
+  .rr-amount .rr-leader::after{content:"";display:block;border-bottom:1px dotted var(--dots)}
+}
+.rr-result.ok{color:var(--stamp)}
+.rr-removed{font-weight:400;color:var(--muted)}
+.rr-code,.rr-bracket{--stroke:solid;--weight:2px}
+.rr-code.dashed,.rr-bracket.dashed{--stroke:dashed}
+.rr-code.dotted,.rr-bracket.dotted{--stroke:dotted}
+.rr-code.double,.rr-bracket.double{--stroke:double;--weight:3px}
+.rr-code{display:inline-block;font:700 10.5px/14px var(--mono);letter-spacing:.04em;padding:0 3px;margin-right:3px;border:var(--weight) var(--stroke) var(--ink);vertical-align:1px;color:var(--ink)}
+.rr-code.primary{background:var(--ink);color:var(--paper)}
+.rr-bracket{position:absolute;top:0;bottom:0;left:calc(var(--lane-index) * var(--lane-pitch));width:8px;border-left:var(--weight) var(--stroke) var(--ink)}
+.rr-bracket.start{top:calc(var(--row-pad) + 9px);border-top:var(--weight) var(--stroke) var(--ink)}
+.rr-bracket.start.tip{bottom:auto;height:8px}
+.rr-bracket.end,.rr-bracket.tip:not(.start){bottom:auto;height:calc(var(--row-pad) + 11px)}
+.rr-bracket.end{border-bottom:var(--weight) var(--stroke) var(--ink)}
+.rr-bracket.node::after{content:"";position:absolute;left:0;right:0;top:calc(var(--row-pad) + 9px);border-top:var(--weight) var(--stroke) var(--ink)}
+.rr-bracket.node::before{content:"";position:absolute;z-index:1;box-sizing:border-box;left:-3px;top:calc(var(--row-pad) + 6px);width:7px;height:7px;background:var(--paper);border:2px solid var(--ink)}
+.rr-bracket.solid.node::before,.rr-bracket.double.node::before{background:var(--ink)}
+.rr-aside{margin:8px 0 4px;color:var(--prose,var(--muted));font-size:12px;line-height:18px;max-width:54ch}
+.rr-note{margin:10px 0 6px;padding:10px 12px 12px;font-size:12px;line-height:18px;color:var(--prose,var(--muted));border-block:1px dashed var(--dots);border-inline-start:3px double var(--ink)}
+.rr-note-label{display:block;margin:0 0 8px -2px;font-size:10px;line-height:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.m{font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.s-failed .rr-result,.s-failed .rr-removed{color:var(--red)}
+.s-failed .rr-code{color:var(--paper);background:var(--red);border-color:var(--red)}
+.rr-more{margin:8px 0 6px}
+.rr-more summary{cursor:pointer;list-style:none;font-size:12px;color:var(--muted)}
+.s-failed .rr-more summary{color:var(--red)}
+.rr-foot summary::-webkit-details-marker,.rr-more summary::-webkit-details-marker{display:none}
+.rr-foot summary::before,.rr-more summary::before{content:"[+] ";color:var(--muted)}
+.rr-foot details[open] > summary::before,.rr-more[open] > summary::before{content:"[−] "}
+.rr-more pre{margin:8px 0 2px;padding:10px 12px 12px;font:12px/18px var(--mono);white-space:pre-wrap;border-left:3px double currentColor}
+.rr-detail-bullet{display:block;padding-inline-start:2ch;text-indent:-2ch;margin-bottom:6px}
+.rr-detail-bullet:last-child{margin-bottom:0}
+.s-failed .rr-more pre{color:var(--red);background:var(--red-bg)}
+.rr-foot{margin-top:12px}
+.rr-details{border-top:3px double var(--ink);padding-top:8px}
+.rr-sum{font-weight:700;cursor:pointer;list-style:none}
+.rr-sum-details{display:grid;gap:2px;margin-top:3px;padding-inline-start:4ch;font-weight:400}
+.rr-foot dl{margin:8px 0}
+.rr-foot dl div{display:flex;align-items:baseline;padding:3px 0;line-height:1.6}
+.rr-foot dl .rr-leader{min-width:24px}
+.rr-foot dt,.rr-foot thead,.rr-grand small{color:var(--muted);text-transform:uppercase;font-size:11.5px;letter-spacing:.06em}
+.rr-foot dd{margin:0;font-weight:700;text-align:right}
+.rr-foot td:nth-child(2){overflow-wrap:normal}
+.rr-foot table{border-collapse:collapse;width:100%;text-align:left;margin:10px 0}
+.rr-foot th,.rr-foot td{padding:10px 8px 10px 0;border-bottom:1px dotted var(--dots);vertical-align:top;line-height:1.45}
+.rr-foot thead th,.rr-foot table tr > :last-child{white-space:nowrap}
+.rr-foot tr > :first-child{padding-inline-end:14px;width:1%;overflow-wrap:normal}
+.rr-foot table tr > :last-child{width:1%}
+.rr-foot tr > :last-child{text-align:right;padding-right:0}
+.rr-grand{border-top:3px double var(--ink);margin-top:12px;padding-top:8px;display:flex;align-items:baseline;font:700 17px/26px var(--mono);letter-spacing:.02em;text-transform:uppercase}
+.rr-grand small{display:block;text-align:right;font-weight:400;line-height:16px}
+.rr-stamp{width:max-content;max-width:95%;margin:12px auto 24px;position:relative;transform:rotate(-9deg);border:3px double currentColor;color:var(--stamp);padding:5px 12px 4px;background:var(--paper);font:700 15px/19px var(--mono);letter-spacing:.14em;text-transform:uppercase;text-align:center;border-radius:4px}
+.rr-stamp.fail{color:var(--red)}
+.rr-stamp small{display:block;font:700 10px/14px var(--mono);letter-spacing:.2em}
+.rr-barcode{display:flex;justify-content:center;gap:2px;height:38px;margin:16px 0 0}
+.rr-barcode i{background:var(--ink)}
+.rr-fine{margin:12px 0 0;text-align:center;font-size:11px;line-height:16px;color:var(--faint);letter-spacing:.04em}
+.rr-session-id{display:block;margin-bottom:12px}
+.rr-tools{width:520px;max-width:100%;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 18px;margin:20px 0 18px;padding:0 4px}
+.rr-tools button,.rr-tools a{background:none;color:var(--muted);border:0;border-bottom:1px dashed currentColor;padding:0;font:11px/18px var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.rr-live{height:100vh;height:100dvh;min-height:0;justify-content:flex-end;padding:12px 0 0;overflow:hidden}
+.rr-live .rr-tape{min-height:0;display:flex;flex-direction:column}
+.rr-live .rr-body{min-height:0;overflow-anchor:none;--rr-run-clearance:12px;--rr-end-inset:calc(var(--rr-printer-height,0px) + 16px);padding-bottom:var(--rr-end-inset);scroll-padding-bottom:var(--rr-end-inset)}
+.rr-end-slack{height:var(--rr-end-slack,0px)}
+.rr-live .rr-body:has(> .rr-run-slot:not([hidden])){scroll-padding-top:calc(var(--rr-run-height,41px) + var(--rr-run-clearance))}
+.rr-live .rr-tools{margin:0;padding:4px 4px 12px;flex:none;order:-1}
+.rr-settled{padding-bottom:12px}
+.rr-settled .rr-body{--rr-end-inset:var(--tail)}
+.rr-body.is-snapped{--rr-run-fade:0px}
+.rr-settled .rr-tools{margin:20px 0 18px;padding:0 4px;order:0}
+.rr-printer{width:560px;max-width:100%;background:var(--slot);color:var(--slot-ink);border-radius:10px 10px 0 0;position:relative;z-index:2;flex:none}
+.rr-printer::before{content:"";display:block;height:7px;margin:0 28px;background:#000;border-radius:0 0 4px 4px}
+.rr-pbar{display:grid;grid-template-columns:8px max-content minmax(0,1fr) max-content;align-items:center;gap:12px;padding:11px 20px 14px;font-size:12px;line-height:18px}
+.rr-led{width:8px;height:8px;border-radius:50%;background:var(--slot-dim)}
+.rr-printer.is-live .rr-led{background:var(--led)}
+.rr-printer.is-jammed .rr-led{background:#625d55}
+.rr-pcount{white-space:nowrap}
+.rr-pstate{font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.rr-pdoing{color:var(--activity,var(--slot-dim));min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rr-caret{display:none;position:absolute;width:.45em;height:1em;margin-top:.22em;background:currentColor;pointer-events:none}
+.rr-printing .rr-row:last-child .rr-caret{display:inline-block}
+.rr-jump{position:sticky;bottom:0;display:none;margin:0 0 0 auto;padding:3px 8px;border:1px solid var(--muted);background:var(--paper);color:var(--ink);cursor:pointer;font:inherit}
+.rr-jump.show{display:block}
+.rr-status,.rr-empty{color:var(--muted);margin:8px 0}
+.rr-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rr-row.enter,.rr-printing .rr-row:last-child{margin-inline:-8px;padding-inline:8px;background:color-mix(in srgb,var(--ink) 5%,var(--paper))}
+.rr-row.enter .rr-gutter,.rr-printing .rr-row:last-child .rr-gutter{margin-left:8px}
+@media (prefers-reduced-motion:no-preference){
+  .rr-row.enter{animation:tt-print .22s steps(4,end) both}
+  .rr-row.enter.branch-arrival{animation:none}
+  .rr-caret{animation:tt-blink 1.2s steps(1) infinite}
+  .rr-stamp{animation:tt-stamp .18s cubic-bezier(.2,1.6,.4,1) both}
+}
+@keyframes tt-print{from{opacity:0}to{opacity:1}}
+@keyframes tt-blink{50%{opacity:.25}}
+@keyframes tt-stamp{from{transform:rotate(-9deg) scale(1.5);opacity:0}to{transform:rotate(-9deg);opacity:1}}
+@media (max-width:480px){
+  .rr-pbar{grid-template-columns:8px minmax(0,1fr) max-content;gap:4px 8px;padding:10px 14px 12px}
+  .rr-pdoing{grid-row:2;grid-column:2/-1;white-space:normal;display:-webkit-box;
+    -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:11px;line-height:16px}
+  .rr-pcount{grid-column:3;grid-row:1;font-size:11px}
+}
+@media (max-width:420px){
+  .rr{--inset:12px;--tail:28px;--time-width:36px;--badge-gap:8px;--lane-pitch:14px;--lane-start:12px;--lane-end:19px}
+  .rr-row time{font-size:10.5px;line-height:14px;padding-top:calc(var(--row-pad) + 2px)}
+  .rr-line{font-size:13px;line-height:1.55}
+  .rr-line:has(.rr-agent-list){line-height:1.55}
+  .rr-agent-list{display:inline}
+  .rr-item{text-wrap:pretty}
+  .rr-main>.rr-note,.rr-main>.rr-more{grid-column:1/-1}
+  .rr-foot dt{font-size:10.5px}
+  .rr-foot table,.rr-foot thead{font-size:11px;line-height:16px}
+  .rr-foot tr{display:grid;grid-template-columns:74px minmax(0,1fr) 36px;column-gap:12px;border-bottom:1px dotted var(--dots)}
+  .rr-foot table tr>*{padding:10px 0;border:0}
+  .rr-foot table tr>:is(:first-child,:last-child){width:auto;padding-inline:0}
+  .rr-foot td:nth-child(2){font-size:11.5px;line-height:1.45}
+  .rr-tools,.rr-live .rr-tools,.rr-settled .rr-tools{padding-inline:var(--inset)}
+}
+@media print{
+  .rr,.rr[data-theme]{
+  --desk:#e6e1d5;--paper:#fcfaf4;--ink:#1d1b18;--muted:#5a554c;--faint:#6f695e;
+  --rule:#b9b2a2;--dots:#a69f90;--red:#b42318;--red-bg:#fbe9e5;--stamp:#0b6b4a;
+  --slot:#24221f;--slot-ink:#f1ece0;--slot-dim:#b8b1a2;--led:#58d39b;
+  --shadow:0 1px 1px #3c321e1f,0 10px 24px #3c321e24;
+--paper:#fff;background:#fff;display:block;height:auto;padding:0}
+  .rr-tape{margin:auto;box-shadow:none;display:block!important}
+  .rr-body{max-height:none;overflow:visible}
+  .rr-tools,.rr-jump,.rr-printer,.rr-run,.rr-run-slot{display:none!important}
+  .rr-row,.rr-foot table,.rr-stamp{break-inside:avoid}
+  .rr-stamp,.rr-code,.rr-barcode{print-color-adjust:exact}
+}
+</style>
+</head>
+<body class="rr-page">
+<div class="rr rr-finished" style="--rr-max:none;--rr-lane-spans:1">
+<section class="rr-tape" aria-label="Run receipt">
+<div class="rr-body rr-body-full" tabindex="0" role="region" aria-label="Run log">
+<header class="rr-head"><div class="rr-brand"><b>Run</b> Receipt</div><h1>Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.</h1><div class="rr-meta">Opened 01:49:32 ·&nbsp;1 agent ·&nbsp;Completed</div><div class="rr-meta" title="session_01M9ECGZ5P6YCM5JVQ2T01TRP1">No. 01M9EC…TRP1</div></header><div class="rr-cols" aria-hidden="true"><span>Time</span><span>Item</span><span>Result</span></div>
+<ol class="rr-list"><li class="rr-phase" data-key="phase:Plan:0"><span class="rr-gutter" aria-hidden="true"></span><h2>Plan</h2></li><li class="rr-row k-tool s-warning" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_548198b9-61d6-40b6-a853-525a9504dc9a"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:36.354Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Tool: </span> ran <b title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; git status --short &amp;&amp; git log --oneline -n 10 &amp;&amp; ls -la &amp;&amp; git ls-files | head -n 200"><span class="rr-command"><span class="rr-token">$&nbsp;cd</span> /workspace/rr-work/real-run-scratch/shop &amp;&amp; git <span class="rr-token">stat…<span class="rr-caret" aria-hidden="true"></span></span></span></b></span><span class="rr-amount"><span class="rr-leader" aria-hidden="true"></span><strong class="rr-result warn">exit 128</strong></span></div><details class="rr-more"><summary>warning details</summary><pre>cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; git status --short &amp;&amp; git log --oneline -n 10 &amp;&amp; ls -la &amp;&amp; git ls-files | head -n 200</pre></details></div></li><li class="rr-row k-tool s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_1e0e63f2-8782-4e53-938b-ae7fdac6219d"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:36.356Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line" title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; grep -rniE &quot;discount|coupon|promo&quot; --include=* -l . 2&gt;/dev/null | grep -vE &quot;node_modules|\.git/&quot; | head -n 50"><span class="rr-item"><span class="rr-sr">Tool: </span> ran <b title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; grep -rniE &quot;discount|coupon|promo&quot; --include=* -l . 2&gt;/dev/null | grep -vE &quot;node_modules|\.git/&quot; | head -n 50"><span class="rr-command"><span class="rr-token">$&nbsp;cd</span> /workspace/rr-work/real-run-scratch/shop &amp;&amp; grep <span class="rr-token">-rn…<span class="rr-caret" aria-hidden="true"></span></span></span></b></span></div></div></li><li class="rr-row k-tool s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_336855b9-6c7d-4592-a240-477b3a9a02c3"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:39.232Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line" title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; ls -la &amp;&amp; cat package.json 2&gt;/dev/null"><span class="rr-item"><span class="rr-sr">Tool: </span> ran <b title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; ls -la &amp;&amp; cat package.json 2&gt;/dev/null"><span class="rr-command"><span class="rr-token">$&nbsp;cd</span> /workspace/rr-work/real-run-scratch/shop &amp;&amp; ls -la <span class="rr-token">&amp;…<span class="rr-caret" aria-hidden="true"></span></span></span></b></span></div><p class="rr-aside">Not a git repo at this level, but the discount logic lives in three files. Reading them and the layout next.</p></div></li><li class="rr-row k-read s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_176b69a2-5c93-4727-9ec5-0577ebf1f329"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:39.236Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Read: </span> read <b title="src/checkout.js"><span class="rr-token">checkout.js<span class="rr-caret" aria-hidden="true"></span></span></b></span></div></div></li><li class="rr-row k-read s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_09438888-f803-43b8-9d09-bcecfb4ee478"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:39.238Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Read: </span> read <b title="test/checkout.test.js"><span class="rr-token">checkout.test.js<span class="rr-caret" aria-hidden="true"></span></span></b></span></div></div></li><li class="rr-row k-read s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_837deb2f-b9e4-436d-b7c2-b92daf997587"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:39.239Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Read: </span> read <b><span class="rr-token">README.md<span class="rr-caret" aria-hidden="true"></span></span></b></span></div></div></li><li class="rr-phase" data-key="phase:Build:7"><span class="rr-gutter" aria-hidden="true"></span><h2>Build</h2></li><li class="rr-row k-edit s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_ee79edfa-10d0-41d4-99a1-03289f9701f8"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:44.666Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Edit: </span> edited <b title="src/checkout.js"><span class="rr-token">checkout.js<span class="rr-caret" aria-hidden="true"></span></span></b></span><span class="rr-amount rr-diff"><span class="rr-leader" aria-hidden="true"></span><strong class="rr-result ">+1 <span class="rr-removed">−1</span></strong></span></div></div></li><li class="rr-phase" data-key="phase:Test:9"><span class="rr-gutter" aria-hidden="true"></span><h2>Test</h2></li><li class="rr-row k-test s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_f081bd30-b08f-4c52-98dc-4f4a6f012785"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:46.856Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line" title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; cat src/checkout.js &amp;&amp; node --test 2&gt;&amp;1 | tail -n 40"><span class="rr-item"><span class="rr-sr">Test: </span> ran the tests <b title="cd /workspace/rr-work/real-run-scratch/shop &amp;&amp; cat src/checkout.js &amp;&amp; node --test 2&gt;&amp;1 | tail -n 40"><span class="rr-command"><span class="rr-token">$&nbsp;cd</span> /workspace/rr-work/real-run-scratch/shop &amp;&amp; cat <span class="rr-token">src/…<span class="rr-caret" aria-hidden="true"></span></span></span></b></span><span class="rr-amount"><span class="rr-leader" aria-hidden="true"></span><strong class="rr-result ok">5/5 PASS</strong></span></div></div></li><li class="rr-phase" data-key="phase:Review:11"><span class="rr-gutter" aria-hidden="true"></span><h2>Review</h2></li><li class="rr-row k-tool s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_d0dd2524-9a09-4ec0-b740-75116e955912"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:49:53.676Z">01:49</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Tool: </span> opened <a href="https://github.com/nhodges/run-receipts-demo-shop/pull/2" target="_blank" rel="noopener noreferrer" title="nhodges/run-receipts-demo-shop#2">PR <span class="rr-token">#2<span class="rr-caret" aria-hidden="true"></span></span></a></span></div></div></li><li class="rr-row k-done s-done" data-key="session_01M9ECGZ5P6YCM5JVQ2T01TRP1:reply:turn_0"><span class="rr-gutter" aria-hidden="true"></span><time datetime="2026-12-09T21:50:06.845Z">01:50</time><div class="rr-main"><span class="rr-badge"><span class="rr-code primary" title="Demo Shop" aria-hidden="true">DM</span><span class="rr-sr">Demo Shop </span></span><div class="rr-line"><span class="rr-item"><span class="rr-sr">Done: </span> wrapped <span class="rr-token">up<span class="rr-caret" aria-hidden="true"></span></span></span></div><blockquote class="rr-note"><span class="rr-note-label">Done · Demo Shop</span>The fix is in and the pull request is open: https://github.com/nhodges/run-receipts-demo-shop/pull/2
+
+**Cause:** <code>src/checkout.js</code> decided free shipping from the discounted amount. The README says free shipping is earned when the merchandise subtotal reaches $50, regardless of promotions. So an order that qualified before the discount was charged $4.99 ship…</blockquote></div></li></ol>
+<footer class="rr-foot" aria-label="Run totals"><details class="rr-details" open><summary class="rr-sum">Completed<span class="rr-sum-details"><span>tests: 5 passed</span> <span>PR #2</span></span></summary><dl><div><dt>Started</dt><span class="rr-leader" aria-hidden="true"></span><dd>01:49:32</dd></div><div><dt>Duration</dt><span class="rr-leader" aria-hidden="true"></span><dd>34s</dd></div><div><dt>Agents</dt><span class="rr-leader" aria-hidden="true"></span><dd>1</dd></div><div><dt>Files changed (via file tools)</dt><span class="rr-leader" aria-hidden="true"></span><dd>1</dd></div><div><dt>Files only read</dt><span class="rr-leader" aria-hidden="true"></span><dd>2</dd></div><div><dt>Lines (via file tools)</dt><span class="rr-leader" aria-hidden="true"></span><dd>+1 −1</dd></div><div><dt>Failed steps / warnings</dt><span class="rr-leader" aria-hidden="true"></span><dd>0 / 1</dd></div><div><dt>Tokens in / out</dt><span class="rr-leader" aria-hidden="true"></span><dd>35,750 / 2,022</dd></div></dl><table><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Steps</th></tr></thead><tbody><tr><th scope="row">Demo Shop</th><td>personal-<wbr>cli/<wbr>claude-<wbr>fable-<wbr>5.<wbr>2</td><td>10</td></tr></tbody></table></details><div class="rr-grand"><span>Total</span><span class="rr-leader" aria-hidden="true"></span><span>10 events<small>in 34s</small></span></div><div class="rr-stamp">Completed<small>5/5 PASSED</small></div><div class="rr-barcode" aria-hidden="true"><i style="width:1px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:2px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:1px"></i><i style="width:2px;margin-inline-end:2px"></i><i style="width:3px;margin-inline-end:2px"></i><i style="width:1px;margin-inline-end:2px"></i><i style="width:2px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:2px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:2px;margin-inline-end:1px"></i><i style="width:2px;margin-inline-end:2px"></i><i style="width:3px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:2px"></i><i style="width:2px;margin-inline-end:1px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:2px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:3px;margin-inline-end:0px"></i><i style="width:1px;margin-inline-end:1px"></i><i style="width:1px;margin-inline-end:0px"></i><i style="width:2px;margin-inline-end:1px"></i><i style="width:2px;margin-inline-end:2px"></i></div><p class="rr-fine"><span class="rr-session-id">session_01M9ECGZ5P6YCM5JVQ2T01TRP1</span>eve 1.10.0 ·&nbsp;run receipts<br>printed offline · no network</p></footer>
+</div>
+</section>
+<div class="rr-tools" hidden><button type="button" id="rr-replay">Reprint</button><button type="button" id="rr-theme" aria-pressed="false">Carbon copy</button><a download="receipt.txt" href="data:text/plain;charset=utf-8,RUN%20RECEIPT%20%E2%80%94%20Checkout%20totals%20are%20wrong%20for%20orders%20with%20a%20discount%20code.%20Fix%20it%2C%20make%20the%20tests%20pass%2C%20and%20open%20a%20PR.%0A10%20events%20%C2%B7%2034s%20%C2%B7%20session%20session_01M9ECGZ5P6YCM5JVQ2T01TRP1%20%C2%B7%20eve%201.10.0%0A%0APLAN%0A%201%3A49%20AM%20!%20%E2%94%82%20%20Demo%20Shop%20ran%20%60cd%20%2Fworkspace%2Frr-work%2Freal-run-scratch%2Fshop%20%26%26%20git%20stat%E2%80%A6%60%20(exit%20128)%0A%20%20%20%20%20%20%20%20%20%20%20%E2%94%82%20%20%20%20%20%20%20%20%20%20%20%20%20%20cd%20%2Fworkspace%2Frr-work%2Freal-run-scratch%2Fshop%20%26%26%20git%20status%20--short%20%26%26%20git%20log%20--oneline%20-n%2010%20%26%26%20ls%20-la%20%26%26%20git%20ls-files%20%7C%20head%20-n%20200%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20ran%20%60cd%20%2Fworkspace%2Frr-work%2Freal-run-scratch%2Fshop%20%26%26%20grep%20-rn%E2%80%A6%60%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20ran%20%60cd%20%2Fworkspace%2Frr-work%2Freal-run-scratch%2Fshop%20%26%26%20ls%20-la%20%26%E2%80%A6%60%0A%20%20%20%20%20%20%20%20%20%20%20%E2%94%82%20%20%20%20%20%20%20%20%20%20%20%20%20%20%E2%80%9CNot%20a%20git%20repo%20at%20this%20level%2C%20but%20the%20discount%20logic%20lives%20in%20three%20files.%20Reading%20them%20and%20the%20layout%20next.%E2%80%9D%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20read%20%5Bcheckout.js%5D%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20read%20%5Bcheckout.test.js%5D%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20read%20%5BREADME.md%5D%0A%0ABUILD%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20edited%20%5Bcheckout.js%5D%20%2B1%20-1%0A%0ATEST%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20ran%20the%20tests%20%60cd%20%2Fworkspace%2Frr-work%2Freal-run-scratch%2Fshop%20%26%26%20cat%20src%2F%E2%80%A6%60%20(5%20passed)%0A%0AREVIEW%0A%201%3A49%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20opened%20PR%20%232%20%3Chttps%3A%2F%2Fgithub.com%2Fnhodges%2Frun-receipts-demo-shop%2Fpull%2F2%3E%0A%201%3A50%20AM%20%C2%B7%20%E2%94%82%20%20Demo%20Shop%20wrapped%20up%0A%20%20%20%20%20%20%20%20%20%20%20%E2%94%82%20%20%20%20%20%20%20%20%20%20%20%20%20%20%E2%80%9CThe%20fix%20is%20in%20and%20the%20pull%20request%20is%20open%3A%20https%3A%2F%2Fgithub.com%2Fnhodges%2Frun-receipts-demo-shop%2Fpull%2F2%E2%80%9D%0A%20%20%20%20%20%20%20%20%20%20%20%E2%94%82%20%20%20%20%20%20%20%20%20%20%20%20%20%20%E2%80%9C%E2%80%9D%0A%20%20%20%20%20%20%20%20%20%20%20%E2%94%82%20%20%20%20%20%20%20%20%20%20%20%20%20%20%E2%80%9C**Cause%3A**%20%60src%2Fcheckout.js%60%20decided%20free%20shipping%20from%20the%20discounted%20amount.%20The%20README%20says%20free%20shipping%20is%20earned%20when%20the%20merchandise%20subtotal%20reaches%20%2450%2C%20regardless%20of%20promotions.%20So%20an%20order%20that%20qualified%20before%20the%20discount%20was%20charged%20%244.99%20ship%E2%80%A6%E2%80%9D%0A%0A------------------------------------------------%0AAgents%20%20%20%20%20%20%20%20Demo%20Shop%0AChanged%20%20%20%20%20%20%20src%2Fcheckout.js%20(via%20file%20tools)%0AOnly%20read%20%20%20%20%20README.md%2C%20test%2Fcheckout.test.js%0ALines%20%20%20%20%20%20%20%20%20%2B1%20-1%20(via%20file%20tools)%0AFailed%20steps%20%200%20%C2%B7%20warnings%201%0ATokens%20%20%20%20%20%20%20%2035750%20in%20%2F%202022%20out%0AModel%20%20%20%20%20%20%20%20%20personal-cli%2Fclaude-fable-5.2%0AOutcome%20%20%20%20%20%20%20completed%0A">Plain text</a></div>
+</div>
+<script type="application/json" id="rr-data">{"version":1,"title":"Activity","task":"Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.","sessionId":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1","eveVersion":"1.10.0","working":false,"outcome":"completed","startedAt":"2026-12-09T21:49:32.745Z","endedAt":"2026-12-09T21:50:06.851Z","agents":[{"id":"demo-shop","name":"Demo Shop","color":0,"models":["personal-cli/claude-fable-5.2"]}],"lanes":[],"entries":[{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_548198b9-61d6-40b6-a853-525a9504dc9a","kind":"tool","action":"ran","chips":[{"kind":"cmd","label":"cd /workspace/rr-work/real-run-scratch/shop && git stat…","title":"cd /workspace/rr-work/real-run-scratch/shop && git status --short && git log --oneline -n 10 && ls -la && git ls-files | head -n 200"}],"detail":"cd /workspace/rr-work/real-run-scratch/shop && git status --short && git log --oneline -n 10 && ls -la && git ls-files | head -n 200","status":"warning","at":"2026-12-09T21:49:36.354Z","endedAt":"2026-12-09T21:49:36.397Z","badge":{"text":"exit 128","tone":"warn"}},{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_1e0e63f2-8782-4e53-938b-ae7fdac6219d","kind":"tool","action":"ran","chips":[{"kind":"cmd","label":"cd /workspace/rr-work/real-run-scratch/shop && grep -rn…","title":"cd /workspace/rr-work/real-run-scratch/shop && grep -rniE \"discount|coupon|promo\" --include=* -l . 2>/dev/null | grep -vE \"node_modules|\\.git/\" | head -n 50"}],"detail":"cd /workspace/rr-work/real-run-scratch/shop && grep -rniE \"discount|coupon|promo\" --include=* -l . 2>/dev/null | grep -vE \"node_modules|\\.git/\" | head -n 50","status":"done","at":"2026-12-09T21:49:36.356Z","endedAt":"2026-12-09T21:49:36.399Z"},{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_336855b9-6c7d-4592-a240-477b3a9a02c3","kind":"tool","action":"ran","chips":[{"kind":"cmd","label":"cd /workspace/rr-work/real-run-scratch/shop && ls -la &…","title":"cd /workspace/rr-work/real-run-scratch/shop && ls -la && cat package.json 2>/dev/null"}],"detail":"cd /workspace/rr-work/real-run-scratch/shop && ls -la && cat package.json 2>/dev/null","status":"done","at":"2026-12-09T21:49:39.232Z","quote":"Not a git repo at this level, but the discount logic lives in three files. Reading them and the layout next.","quoteStyle":"aside","endedAt":"2026-12-09T21:49:39.287Z"},{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_176b69a2-5c93-4727-9ec5-0577ebf1f329","kind":"read","action":"read","chips":[{"kind":"file","label":"checkout.js","title":"src/checkout.js"}],"status":"done","at":"2026-12-09T21:49:39.236Z","endedAt":"2026-12-09T21:49:39.305Z"},{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_09438888-f803-43b8-9d09-bcecfb4ee478","kind":"read","action":"read","chips":[{"kind":"file","label":"checkout.test.js","title":"test/checkout.test.js"}],"status":"done","at":"2026-12-09T21:49:39.238Z","endedAt":"2026-12-09T21:49:39.308Z"},{"lane":"main","agent":"demo-shop","phase":"Plan","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_837deb2f-b9e4-436d-b7c2-b92daf997587","kind":"read","action":"read","chips":[{"kind":"file","label":"README.md","title":"README.md"}],"status":"done","at":"2026-12-09T21:49:39.239Z","endedAt":"2026-12-09T21:49:39.313Z"},{"lane":"main","agent":"demo-shop","phase":"Build","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_ee79edfa-10d0-41d4-99a1-03289f9701f8","kind":"edit","action":"edited","chips":[{"kind":"file","label":"checkout.js","title":"src/checkout.js"}],"status":"done","at":"2026-12-09T21:49:44.666Z","endedAt":"2026-12-09T21:49:44.735Z","diff":{"added":1,"removed":1}},{"lane":"main","agent":"demo-shop","phase":"Test","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_f081bd30-b08f-4c52-98dc-4f4a6f012785","kind":"test","action":"ran the tests","chips":[{"kind":"cmd","label":"cd /workspace/rr-work/real-run-scratch/shop && cat src/…","title":"cd /workspace/rr-work/real-run-scratch/shop && cat src/checkout.js && node --test 2>&1 | tail -n 40"}],"detail":"cd /workspace/rr-work/real-run-scratch/shop && cat src/checkout.js && node --test 2>&1 | tail -n 40","status":"done","at":"2026-12-09T21:49:46.856Z","endedAt":"2026-12-09T21:49:47.003Z","badge":{"text":"5 passed","tone":"ok"}},{"lane":"main","agent":"demo-shop","phase":"Review","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:call:call_d0dd2524-9a09-4ec0-b740-75116e955912","kind":"tool","action":"opened","chips":[{"kind":"pr","label":"PR #2","href":"https://github.com/nhodges/run-receipts-demo-shop/pull/2","title":"nhodges/run-receipts-demo-shop#2"}],"status":"done","at":"2026-12-09T21:49:53.676Z","endedAt":"2026-12-09T21:50:02.905Z"},{"lane":"main","agent":"demo-shop","phase":"Review","id":"session_01M9ECGZ5P6YCM5JVQ2T01TRP1:reply:turn_0","kind":"done","action":"wrapped up","chips":[],"quote":"The fix is in and the pull request is open: https://github.com/nhodges/run-receipts-demo-shop/pull/2\n\n**Cause:** `src/checkout.js` decided free shipping from the discounted amount. The README says free shipping is earned when the merchandise subtotal reaches $50, regardless of promotions. So an order that qualified before the discount was charged $4.99 ship…","status":"done","at":"2026-12-09T21:50:06.845Z"}],"totals":{"events":10,"failed":0,"warnings":1,"added":1,"removed":1,"files":["README.md","src/checkout.js","test/checkout.test.js"],"durationMs":34106,"inputTokens":35750,"outputTokens":2022,"models":["personal-cli/claude-fable-5.2"],"subagents":0,"filesChanged":["src/checkout.js"]}}</script>
+<script>(function(){
+var updateWrappedResults=function updateWrappedResults$1(list) {
+	for (const amount of list.querySelectorAll(".rr-amount")) {
+		const line = amount.parentElement;
+		const item = amount.previousElementSibling;
+		line.classList.toggle("result-wrapped", amount.getBoundingClientRect().top >= item.getBoundingClientRect().bottom);
+	}
+};
+var root=document.querySelector('.rr'),body=root.querySelector('.rr-body'),list=root.querySelector('.rr-list');
+if(list){updateWrappedResults(list);window.addEventListener("resize",function(){updateWrappedResults(list);});}
+var tools=document.querySelector('.rr-tools');tools.hidden=false;
+var theme=document.getElementById('rr-theme');
+theme.addEventListener('click',function(){var dark=root.getAttribute('data-theme')==='dark'||(root.getAttribute('data-theme')!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);root.setAttribute('data-theme',dark?'light':'dark');theme.setAttribute('aria-pressed',String(!dark));});
+var replay=document.getElementById('rr-replay'),timer=null,foot=root.querySelector('.rr-foot');
+if(!list)replay.disabled=true;
+replay.addEventListener('click',function(){
+  var rows=Array.from(list.children);
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  clearTimeout(timer);rows.forEach(function(r){r.hidden=true;r.classList.remove('enter');});
+  foot.hidden=true;root.classList.remove('rr-finished');root.classList.add('rr-printing');
+  var i=0;
+  (function next(){
+    if(i)rows[i-1].classList.remove('enter');
+    if(i>=rows.length){foot.hidden=false;root.classList.remove('rr-printing');if(foot.querySelector('.rr-stamp'))root.classList.add('rr-finished');return;}
+    var r=rows[i++];r.hidden=false;r.classList.add('enter');updateWrappedResults(list);
+    body.scrollTop=body.scrollHeight;
+    timer=setTimeout(next,reduce?0:(r.classList.contains('rr-phase')?180:520));
+  })();
+});
+body.addEventListener('keydown',function(e){if(e.target!==body)return;if(e.key==='ArrowDown'){body.scrollBy(0,40);e.preventDefault();}if(e.key==='ArrowUp'){body.scrollBy(0,-40);e.preventDefault();}});
+})();</script>
+</body>
+</html>

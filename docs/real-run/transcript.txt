@@ -1,0 +1,35 @@
+RUN RECEIPT — Checkout totals are wrong for orders with a discount code. Fix it, make the tests pass, and open a PR.
+10 events · 34s · session session_01M9ECGZ5P6YCM5JVQ2T01TRP1 · eve 1.10.0
+
+PLAN
+ 1:49 AM ! │  Demo Shop ran `cd /workspace/rr-work/real-run-scratch/shop && git stat…` (exit 128)
+           │              cd /workspace/rr-work/real-run-scratch/shop && git status --short && git log --oneline -n 10 && ls -la && git ls-files | head -n 200
+ 1:49 AM · │  Demo Shop ran `cd /workspace/rr-work/real-run-scratch/shop && grep -rn…`
+ 1:49 AM · │  Demo Shop ran `cd /workspace/rr-work/real-run-scratch/shop && ls -la &…`
+           │              “Not a git repo at this level, but the discount logic lives in three files. Reading them and the layout next.”
+ 1:49 AM · │  Demo Shop read [checkout.js]
+ 1:49 AM · │  Demo Shop read [checkout.test.js]
+ 1:49 AM · │  Demo Shop read [README.md]
+
+BUILD
+ 1:49 AM · │  Demo Shop edited [checkout.js] +1 -1
+
+TEST
+ 1:49 AM · │  Demo Shop ran the tests `cd /workspace/rr-work/real-run-scratch/shop && cat src/…` (5 passed)
+
+REVIEW
+ 1:49 AM · │  Demo Shop opened PR #2 <https://github.com/nhodges/run-receipts-demo-shop/pull/2>
+ 1:50 AM · │  Demo Shop wrapped up
+           │              “The fix is in and the pull request is open: https://github.com/nhodges/run-receipts-demo-shop/pull/2”
+           │              “”
+           │              “**Cause:** `src/checkout.js` decided free shipping from the discounted amount. The README says free shipping is earned when the merchandise subtotal reaches $50, regardless of promotions. So an order that qualified before the discount was charged $4.99 ship…”
+
+------------------------------------------------
+Agents        Demo Shop
+Changed       src/checkout.js (via file tools)
+Only read     README.md, test/checkout.test.js
+Lines         +1 -1 (via file tools)
+Failed steps  0 · warnings 1
+Tokens        35750 in / 2022 out
+Model         personal-cli/claude-fable-5.2
+Outcome       completed

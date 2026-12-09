@@ -1,0 +1,17 @@
+{
+  "name": "real-run",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc" },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.103",
+    "eve": "1.10.0",
+    "run-receipts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.x",
+    "just-bash": "^3.6.2",
+    "typescript": "7.0.2"
+  }
+}
