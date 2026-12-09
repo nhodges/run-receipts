@@ -32,7 +32,7 @@ function trustedExecutable(name: string) {
 
 const executables = { git: trustedExecutable("git"), gh: trustedExecutable("gh") };
 
-async function command(binary: keyof typeof executables, args: string[]) {
+async function command(binary: keyof typeof executables, subcommand: string, args: string[]) {
   try {
     const { stdout } = await exec(executables[binary], args, {
       // Keep gh and Git helpers outside the agent's workspace.
@@ -49,45 +49,53 @@ async function command(binary: keyof typeof executables, args: string[]) {
     });
     return stdout;
   } catch {
-    throw new Error(`${binary} could not complete the PR operation (${args[0]})`);
+    throw new Error(`${binary} could not complete the PR operation (${subcommand})`);
   }
 }
 
 export default defineTool({
   availableInSubagents: false,
-  description: "Commit changes to README.md and non-executable JavaScript files under src/ and test/ on a fresh agent/ branch, push to the demo shop, and open its pull request. Keep package.json unchanged and remove other workspace outputs before calling once after verification.",
+  description: "Commit changes to README.md and non-executable JavaScript files under src/ and test/ on a fresh agent/ branch, push to the demo shop, and open its pull request. Keep package.json unchanged and remove other workspace outputs before calling after verification. If staging is refused, fix the reported entries and retry.",
   inputSchema: z.object({
     title: z.string().trim().min(1).max(120),
     body: z.string().max(8_000).default(""),
   }),
   async execute({ title, body }, { session }) {
     if (attempted.has(session.id)) throw new Error("This session already attempted to open a pull request");
-    attempted.add(session.id);
     const temporary = await mkdtemp("/tmp/real-run-publish-");
     try {
       const gitDir = join(temporary, "git");
       const snapshot = join(temporary, "tree");
       await mkdir(snapshot);
-      await command("git", ["init", "--bare", "--template=", gitDir]);
-      const git = (tree: string, ...args: string[]) => command("git", [
-        `--git-dir=${gitDir}`, `--work-tree=${tree}`, "--literal-pathspecs",
+      await command("git", "init", ["init", "--bare", "--template=", gitDir]);
+      const git = (subcommand: string, args: string[], config: string[] = []) => command("git", subcommand, [
+        `--git-dir=${gitDir}`, `--work-tree=${snapshot}`, "--literal-pathspecs",
         "-c", "credential.helper=", "-c", "core.bare=false", "-c", "core.hooksPath=/dev/null",
         "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false",
         "-c", "user.name=Run Receipts Demo", "-c", "user.email=run-receipts-demo@users.noreply.github.com",
-        ...args,
+        ...config, subcommand, ...args,
       ]);
       const branch = `agent/checkout-${randomUUID()}`;
       const head = `refs/heads/${branch}`;
-      await git(snapshot, "fetch", "--no-tags", remote, baseline);
-      await git(snapshot, "update-ref", head, baseline);
-      await git(snapshot, "symbolic-ref", "HEAD", head);
-      await git(snapshot, "read-tree", baseline);
-      const manifest = await git(snapshot, "show", `${baseline}:package.json`);
+      await git("fetch", ["--no-tags", remote, baseline]);
+      await git("update-ref", [head, baseline]);
+      await git("symbolic-ref", ["HEAD", head]);
+      await git("read-tree", [baseline]);
+      const manifest = await git("show", [`${baseline}:package.json`]);
       await stageFiles(await run("inventory", {}), snapshot, path => run("snapshot", { path }), manifest);
-      await git(snapshot, "add", "--all", "--", ".");
-      await git(snapshot, "commit", "-m", title);
-      await git(snapshot, "-c", `credential.helper=!${executables.gh} auth git-credential`, "push", remote, `${head}:${head}`);
-      const url = (await command("gh", [
+      await git("add", ["--all", "--", "."]);
+      const removed = await git("diff", [
+        "--cached", "--no-renames", "--diff-filter=D", "--name-only", "-z", baseline,
+      ]);
+      if (removed) {
+        const paths = removed.slice(0, -1).split("\0").map(path => JSON.stringify(path));
+        throw new Error(`Refusing to publish removed baseline files: ${paths.join(", ")}`);
+      }
+      await git("commit", ["-m", title]);
+      if (attempted.has(session.id)) throw new Error("This session already attempted to open a pull request");
+      attempted.add(session.id);
+      await git("push", [remote, `${head}:${head}`], ["-c", `credential.helper=!${executables.gh} auth git-credential`]);
+      const url = (await command("gh", "pr create", [
         "pr", "create", "--repo", repo, "--base", "main", "--head", branch,
         "--title", title, "--body", body,
       ])).trim();
