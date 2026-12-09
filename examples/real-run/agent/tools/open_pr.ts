@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { accessSync, constants, realpathSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { workspace } from "../sandbox";
+import { stageFiles } from "../../scripts/publish-files.mjs";
 import { run } from "../workspace-tools";
 
 const exec = promisify(execFile);
@@ -14,14 +15,31 @@ const remote = `https://github.com/${repo}.git`;
 const baseline = "71942396aaa8416c3086857671105250521ffe07";
 const attempted = new Set<string>();
 
-async function command(binary: string, args: string[]) {
+const systemDirectories = ["/usr/bin", "/usr/local/bin"];
+function trustedExecutable(name: string) {
+  for (const directory of systemDirectories) {
+    try {
+      const binary = realpathSync(join(directory, name));
+      if (!systemDirectories.some(prefix => binary.startsWith(prefix + "/"))) continue;
+      accessSync(binary, constants.X_OK);
+      return binary;
+    } catch {
+      // Try the next fixed system location.
+    }
+  }
+  throw new Error(`Install ${name} in a trusted system directory`);
+}
+
+const executables = { git: trustedExecutable("git"), gh: trustedExecutable("gh") };
+
+async function command(binary: keyof typeof executables, args: string[]) {
   try {
-    const { stdout } = await exec(binary, args, {
+    const { stdout } = await exec(executables[binary], args, {
       // Keep gh and Git helpers outside the agent's workspace.
       cwd: "/",
       timeout: 30_000,
       env: {
-        PATH: process.env.PATH,
+        PATH: systemDirectories.join(":"),
         HOME: process.env.HOME,
         GH_PROMPT_DISABLED: "1",
         GIT_TERMINAL_PROMPT: "0",
@@ -36,7 +54,8 @@ async function command(binary: string, args: string[]) {
 }
 
 export default defineTool({
-  description: "Commit workspace changes on a fresh agent/ branch, push to the demo shop, and open its pull request. Call once after verification.",
+  availableInSubagents: false,
+  description: "Commit changes to README.md and non-executable JavaScript files under src/ and test/ on a fresh agent/ branch, push to the demo shop, and open its pull request. Keep package.json unchanged and remove other workspace outputs before calling once after verification.",
   inputSchema: z.object({
     title: z.string().trim().min(1).max(120),
     body: z.string().max(8_000).default(""),
@@ -52,7 +71,7 @@ export default defineTool({
       await command("git", ["init", "--bare", "--template=", gitDir]);
       const git = (tree: string, ...args: string[]) => command("git", [
         `--git-dir=${gitDir}`, `--work-tree=${tree}`, "--literal-pathspecs",
-        "-c", "core.bare=false", "-c", "core.hooksPath=/dev/null",
+        "-c", "credential.helper=", "-c", "core.bare=false", "-c", "core.hooksPath=/dev/null",
         "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false",
         "-c", "user.name=Run Receipts Demo", "-c", "user.email=run-receipts-demo@users.noreply.github.com",
         ...args,
@@ -63,27 +82,11 @@ export default defineTool({
       await git(snapshot, "update-ref", head, baseline);
       await git(snapshot, "symbolic-ref", "HEAD", head);
       await git(snapshot, "read-tree", baseline);
-      const paths = (await git(workspace, "ls-files", "-z", "--cached", "--others", "--exclude-standard"))
-        .split("\0").filter(Boolean);
-      if (paths.length > 256) throw new Error("Too many workspace paths to publish");
-      const ignored = new Set((await git(workspace, "ls-files", "-z", "--cached", "--ignored", "--exclude-standard"))
-        .split("\0").filter(Boolean));
-      for (const path of new Set(paths)) {
-        if (ignored.has(path)) throw new Error("A tracked workspace path is ignored");
-        let file;
-        try {
-          file = await run("snapshot", { path });
-        } catch (error) {
-          if (error instanceof Error && error.message === "ENOENT") continue;
-          throw error;
-        }
-        const target = join(snapshot, path);
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, Buffer.from(file.content, "base64"), { mode: file.mode, flag: "wx" });
-      }
+      const manifest = await git(snapshot, "show", `${baseline}:package.json`);
+      await stageFiles(await run("inventory", {}), snapshot, path => run("snapshot", { path }), manifest);
       await git(snapshot, "add", "--all", "--", ".");
       await git(snapshot, "commit", "-m", title);
-      await git(snapshot, "-c", "credential.helper=!gh auth git-credential", "push", remote, `${head}:${head}`);
+      await git(snapshot, "-c", `credential.helper=!${executables.gh} auth git-credential`, "push", remote, `${head}:${head}`);
       const url = (await command("gh", [
         "pr", "create", "--repo", repo, "--base", "main", "--head", branch,
         "--title", title, "--body", body,

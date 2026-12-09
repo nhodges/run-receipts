@@ -131,7 +131,7 @@ node examples/coding-agent/scripts/demo.mjs --pace 0            # as fast as it 
 
 ### A real run
 
-Claude Fable 5.2 drove Eve through an unscripted checkout fix. It edited the shop’s code, passed all five tests, and opened a real GitHub pull request in one Eve turn with six model calls, 35,750 input and 2,022 output tokens, and 34.106 seconds elapsed. Eve reached the model through a loopback Chat Completions adapter in front of a signed-in personal CLI lane. The example needs no hosted API key because it routes through the CLI you are signed into. The shop and its planted bug were written for this demo. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [PR #2](https://github.com/nhodges/run-receipts-demo-shop/pull/2) · [Example and reproduction steps](examples/real-run)
+Claude Fable 5.2 drove Eve through an unscripted checkout fix. It edited the shop’s code, passed all five tests, and opened a real GitHub pull request in one Eve user turn with a reviewer sub-agent. The run took 85.214 seconds and used 12 model calls, 97,126 input tokens, and 6,828 output tokens. Eve reached the model through a loopback Chat Completions adapter in front of a signed-in personal CLI lane. The example needs no hosted API key because it routes through the CLI you are signed into. The shop and its planted bug were written for this demo. [Offline receipt](docs/real-run/receipt.html) · [Transcript](docs/real-run/transcript.txt) · [PR #3](https://github.com/nhodges/run-receipts-demo-shop/pull/3) · [Example and reproduction steps](examples/real-run)
 
 ## Develop
 

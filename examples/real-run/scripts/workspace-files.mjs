@@ -1,30 +1,53 @@
-import { constants, closeSync, fstatSync, lstatSync, readFileSync, openSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { constants, closeSync, fstatSync, readdirSync, readFileSync, openSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const maxBytes = 128 * 1024;
 const sensitive = /^(?:\.git|\.(?:env(?:\..*)?|npmrc|netrc|git-credentials|gitconfig|ssh|aws|config|codex.*|claude.*|.*(?:secret|token|credential|password|key).*))$/i;
 
-export function workspacePath(root, path) {
+const directoryFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY;
+
+function withDirectory(path, action) {
+  const fd = openSync(path, directoryFlags);
+  try {
+    return action(`/proc/self/fd/${fd}`);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function withWorkspaceFile(root, path, action) {
   const parts = path.split("/");
-  if (!path || isAbsolute(path) || parts.some(part => !part || part === ".." || sensitive.test(part))) {
+  if (!path || isAbsolute(path) || parts.some(part => !part || part === "." || part === ".." || sensitive.test(part))) {
     throw new Error("Path is outside the allowed workspace files");
   }
-  let target = root;
-  for (const part of parts) {
-    target = join(target, part);
-    try {
-      if (lstatSync(target).isSymbolicLink()) throw new Error("Symbolic links are refused");
-      const resolved = relative(root, realpathSync(target));
-      if (resolved === ".." || resolved.startsWith("../") || isAbsolute(resolved)) {
-        throw new Error("Path escapes workspace");
+  function descend(directory, index) {
+    const target = join(directory, parts[index]);
+    if (index === parts.length - 1) return action(target);
+    return withDirectory(target, parent => descend(parent, index + 1));
+  }
+  return withDirectory(root, directory => descend(directory, 0));
+}
+
+export function inventory(root) {
+  const entries = [];
+  function scan(directory, prefix) {
+    for (const entry of readdirSync(directory, { withFileTypes: true, encoding: "buffer" })) {
+      const name = entry.name.toString("utf8");
+      if (!Buffer.from(name).equals(entry.name)) throw new Error("Workspace contains a non-UTF-8 filename");
+      if (!prefix && name === ".git") continue; // Masked by workspace-shell.
+      const path = prefix + name;
+      const type = entry.isDirectory() ? "directory" : entry.isFile() ? "file" : "other";
+      entries.push({ path, type });
+      if (entries.length > 256) throw new Error("Too many workspace entries to publish");
+      if (type === "directory") {
+        withDirectory(join(directory, name), child => scan(child, path + "/"));
       }
-    } catch (error) {
-      if (error.code !== "ENOENT" || target !== join(root, path)) throw error;
     }
   }
-  return target;
+  withDirectory(root, directory => scan(directory, ""));
+  return entries;
 }
 
 export function readBoundedFile(path) {
@@ -50,7 +73,11 @@ export function readBoundedFile(path) {
 
 export function operate(root, kind, input) {
   const { path } = input;
-  const target = workspacePath(root, path);
+  return withWorkspaceFile(root, path, target => operateOnFile(target, kind, input));
+}
+
+function operateOnFile(target, kind, input) {
+  const { path } = input;
   let previous;
   try {
     previous = readBoundedFile(target);
@@ -93,7 +120,10 @@ export function operate(root, kind, input) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    process.stdout.write(JSON.stringify(operate(realpathSync(process.cwd()), process.argv[2], JSON.parse(readFileSync(0, "utf8")))));
+    const root = realpathSync(process.cwd());
+    const kind = process.argv[2];
+    const input = JSON.parse(readFileSync(0, "utf8"));
+    process.stdout.write(JSON.stringify(kind === "inventory" ? inventory(root) : operate(root, kind, input)));
   } catch (error) {
     process.stdout.write(JSON.stringify({ error: error.code ?? error.message }));
   }

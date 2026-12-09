@@ -33,6 +33,7 @@ jobs:
         run: bash .github/scripts/verify-tarball.sh "$RUNNER_TEMP/pack"
       - run: pnpm --filter run-receipts typecheck
       - run: pnpm --filter run-receipts test
+      - run: node --test examples/real-run/test/*.test.mjs
       - run: pnpm --filter coding-agent typecheck
       - run: pnpm --filter real-run typecheck
       - run: pnpm eval

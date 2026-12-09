@@ -8,7 +8,7 @@ const exec = promisify(execFile);
 const path = z.string().min(1).max(4096);
 const text = z.string().max(128 * 1024);
 
-export async function run(kind: "read" | "write" | "edit" | "snapshot", input: object) {
+export async function run(kind: "read" | "write" | "edit" | "snapshot" | "inventory", input: object) {
   const child = exec(shell, ["--workspace-file", kind], {
     cwd: workspace, env: sandboxEnv, timeout: 10_000, maxBuffer: 2 * 1024 * 1024,
   });
