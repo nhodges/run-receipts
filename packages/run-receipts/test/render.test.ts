@@ -79,9 +79,12 @@ test("agent marks are a dot matrix derived from the agent's name", async () => {
     const cells = glyphCells(name);
     assert.equal(cells.length, 9);
     const lit = cells.filter(Boolean).length;
-    assert.ok(lit >= 4 && lit <= 6, `${name}: ${lit} cells`);
+    assert.ok(lit >= 4 && lit <= 7, `${name}: ${lit} cells`);
     assert.deepEqual(glyphCells(name), cells, "same name, same mark");
   }
+  // marks may light up to seven of the nine cells, and some names do
+  const counts = new Set(Array.from({ length: 400 }, (_, i) => glyphCells(`agent-${i}`).filter(Boolean).length));
+  assert.deepEqual([...counts].sort(), [4, 5, 6, 7]);
   const key = (name: string) => glyphCells(name).map(Number).join("");
   assert.equal(new Set(["Atlas", "Reviewer", "Docs"].map(key)).size, 3, "the demo's agents get different marks");
   const html = renderReceiptHtml(foldReceipt(loadDir("coding-run"), { final: true, agentName: "Atlas" }), { timeZone: "UTC" });
@@ -138,6 +141,102 @@ test("lanes are drawn dot to dot and stop at their latest dot", async () => {
   const merge = parts.rows.find((r) => r.cls.includes("k-merge"))!;
   assert.equal((merge.gutter.match(/<path /g) ?? []).length, 2);
   assert.equal((merge.gutter.match(/class="rr-dot /g) ?? []).length, 1);
+});
+
+test("fork and merge curves are one smooth cubic with short stems; outer branches sweep longer", async () => {
+  const { peel, peelSpan, PEEL_IN, renderParts } = await import("../extension/lib/render.ts");
+  for (const [px, x] of [[4, 18], [4, 32], [18, 32], [4, 46]] as const) {
+    const [p0, p1, p2, p3] = peel(px, x);
+    assert.equal(peel(px, x).length, 4, "one cubic segment");
+    // leaves the parent and arrives in its lane vertical
+    assert.deepEqual([p0![0], p1![0], p2![0], p3![0]], [px, px, x, x]);
+    // control points only ever move down: no flat shelf, no stepping back
+    assert.ok(p0![1] < p1![1] && p1![1] < p2![1] && p2![1] < p3![1], JSON.stringify([p0, p1, p2, p3]));
+    assert.equal(p3![1] - p0![1], peelSpan((x - px) / 14));
+    // sampled along the curve, x and y both advance all the way
+    const at = (t: number, k: 0 | 1) => (1 - t) ** 3 * p0![k] + 3 * (1 - t) ** 2 * t * p1![k] + 3 * (1 - t) * t ** 2 * p2![k] + t ** 3 * p3![k];
+    for (let i = 1; i <= 20; i++) {
+      assert.ok(at(i / 20, 1) > at((i - 1) / 20, 1), "y advances");
+      assert.ok(at(i / 20, 0) >= at((i - 1) / 20, 0), "x never doubles back");
+    }
+  }
+  assert.equal(peelSpan(1), 16);
+  assert.ok(peelSpan(2) - peelSpan(1) >= 3 && peelSpan(2) - peelSpan(1) <= 4, "the outer branch gets 3–4px more sweep");
+  assert.equal(peelSpan(-1), peelSpan(1));
+
+  const full = foldReceipt(loadDir("coding-run"), { final: true });
+  const parts = renderParts(full);
+  const one = /^M[\d.-]+ [\d.-]+ C[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+$/;
+  const paths = [...parts.rows.map((r) => r.gutter).join("").matchAll(/<path class="rail"[^>]* d="([^"]+)"/g)].map((m) => m[1]!);
+  assert.equal(paths.length, 4);
+  for (const d of paths) assert.match(d, one);
+  // a 36px row has its dot at 18: the stem under a fork dot and above a merge dot is 8px before the bend starts,
+  // which reads as about 10px because the curve leaves the lane gently
+  assert.equal(36 - 18 - PEEL_IN, 8);
+  const fork = parts.rows.find((r) => r.cls.includes("k-fork"))!;
+  assert.match(fork.gutter, new RegExp(`<svg y="-${PEEL_IN}"><line class="rail"[^>]* y1="${18 + PEEL_IN}" y2="100%"/></svg>`));
+  const merge = parts.rows.find((r) => r.cls.includes("k-merge"))!;
+  assert.match(merge.gutter, new RegExp(`<line class="rail"[^>]* x1="4" x2="4" y1="${PEEL_IN}" y2="18"/>`));
+  // the merge is the fork's mirror: same span, ending where the stem starts
+  const ys = (d: string) => d.replace(/[MC]/g, " ").trim().split(/\s+/).map(Number).filter((_, i) => i % 2 === 1);
+  const forkYs = paths.slice(0, 2).map(ys);
+  const mergeYs = [...merge.gutter.matchAll(/<path class="rail"[^>]* d="([^"]+)"/g)].map((m) => ys(m[1]!));
+  assert.deepEqual(forkYs.map((y) => y[3]! - y[0]!).sort(), [peelSpan(1), peelSpan(2)]);
+  assert.deepEqual(mergeYs.map((y) => y[3]! - y[0]!).sort(), [peelSpan(1), peelSpan(2)]);
+  for (const y of mergeYs) assert.equal(y[3], PEEL_IN);
+  for (const y of forkYs) assert.equal(y[0], -PEEL_IN);
+});
+
+test("the halo is a thin ring that only in-flight rows show; the newest dot stays bright in dark mode", async () => {
+  const { renderParts } = await import("../extension/lib/render.ts");
+  const { RECEIPT_CSS } = await import("../extension/lib/styles.ts");
+  const full = foldReceipt(loadDir("coding-run"), { final: true });
+  const parts = renderParts(full);
+  const row = parts.rows.find((r) => r.entry)!;
+  // 6.1 + 2/2 = 7.1px radius: a ring about 14px across, 2px thick
+  assert.match(row.dot, /^<circle class="rr-halo" cx="\d+" cy="18" r="6\.1"\/><circle class="rr-dot ok" /);
+  assert.match(RECEIPT_CSS, /\.rr-halo\{display:none;fill:none;stroke:var\(--rail-run\);stroke-width:2;/);
+  // shown for a running step or a row the live view marked as working; never just because a row is entering
+  assert.match(RECEIPT_CSS, /\.rr-row\.s-running \.rr-halo,\.rr-row\.working \.rr-halo\{display:inline\}/);
+  assert.doesNotMatch(RECEIPT_CSS, /\.enter \.rr-halo|\.enter \.rr-mark|\.enter \.rr-dot/);
+  // the in-flight dot colour outranks the live view's "newest row" colour (one more class in the selector, and later)
+  const newest = RECEIPT_CSS.indexOf(".rr-live .rr-row:last-child .rr-dot.ok:not(.ask){fill:var(--rail-new)}");
+  const running = RECEIPT_CSS.indexOf(".rr .rr-row.s-running .rr-dot.ok:not(.ask),.rr .rr-row.working .rr-dot.ok:not(.ask){fill:var(--rail-run)}");
+  assert.ok(newest > 0 && running > newest);
+  // dark: newest and running dots are the bright blue, older dots the rail blue
+  const dark = RECEIPT_CSS.slice(RECEIPT_CSS.indexOf(".rr[data-theme=dark]"), RECEIPT_CSS.indexOf("@media (prefers-color-scheme:dark)"));
+  assert.match(dark, /--rail:#0084ff;--rail-new:#47a4ff;--rail-run:#47a4ff;/);
+  // each row's dot is a separate part, found verbatim in its gutter, so the live view can hold its colour until the row settles
+  for (const r of parts.rows) {
+    if (r.entry) assert.equal(r.gutter.split(r.dot).length, 2, r.key);
+    else assert.equal(r.dot, "");
+  }
+});
+
+test("a chip has a tooltip only when it says more than its label", async () => {
+  const { entryHtml } = await import("../extension/lib/render.ts");
+  const full = foldReceipt(loadDir("coding-run"), { final: true });
+  const base = full.entries.find((e) => e.chips.length)!;
+  const html = (chip: { label: string; title?: string }) => entryHtml({ ...base, detail: undefined, chips: [{ kind: "cmd", ...chip }] }, full, { timeZone: "UTC" });
+  assert.doesNotMatch(html({ label: "grep -rn parseFloat src", title: "grep -rn parseFloat src" }), /title=/);
+  assert.doesNotMatch(html({ label: "invoice.js" }), /title=/);
+  assert.match(html({ label: "grep -rn parseFloat…", title: "grep -rn parseFloat src lib test" }), /<span class="rr-chip k-cmd" title="grep -rn parseFloat src lib test">/);
+});
+
+test("the live view's motion: a quick light entrance, a fading thumb, a header clear of the fade", async () => {
+  const { RECEIPT_CSS } = await import("../extension/lib/styles.ts");
+  // rows rise a few px with a light blur and no start delay
+  assert.match(RECEIPT_CSS, /\.rr-row\.enter,\.rr-phase\.enter\{animation:rr-enter \.16s ease-out both\}/);
+  assert.match(RECEIPT_CSS, /@keyframes rr-enter\{from\{opacity:0;filter:blur\(2px\)\}/);
+  assert.match(RECEIPT_CSS, /@keyframes rr-rise\{from\{transform:translateY\(4px\)\}/);
+  assert.doesNotMatch(RECEIPT_CSS, /--rr-delay/);
+  // the thumb hugs the card edge and is invisible unless the page says the log just moved
+  assert.match(RECEIPT_CSS, /\.rr-thumb\{position:absolute;right:1px;width:4px;[^}]*opacity:0;transition:opacity \.25s ease\}/);
+  assert.match(RECEIPT_CSS, /\.rr-thumb\.show,\.rr-thumb:hover,\.rr-thumb:active\{opacity:1;/);
+  // a failure's dot cross-fades to red and its badge fades in
+  assert.match(RECEIPT_CSS, /\.rr-dot\{[^}]*transition:fill \.14s ease\}/);
+  assert.match(RECEIPT_CSS, /\.rr-live \.rr-badge\{animation:rr-fade \.14s ease-out both\}/);
+  assert.match(RECEIPT_CSS, /\.rr-head\{[^}]*padding:15px 16px 5px\}/);
 });
 
 test("the header shows the count for a settled receipt and takes a live status", async () => {

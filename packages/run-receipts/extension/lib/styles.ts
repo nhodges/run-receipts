@@ -1,14 +1,14 @@
 /** All receipt styling, inlined into every page. No fonts or images are fetched. */
-const DARK = `--bg:#1b1a1d;--card:#19181b;--ink:#ececee;--title:#fff;--muted:#a6a5a8;--faint:#7c7b7e;--line:#2b2a2d;--chip:#262528;--chip-ink:#e6e6e8;
---note:#222124;--fail:#e0706a;--fail-bg:#342121;--fail-dot:#fc6054;--warn:#e2b25c;--warn-bg:#33291a;--warn-dot:#e2a53c;--ok:#6cc79a;--ok-bg:#1c2b23;--mention:#3b9dff;
---rail:#0a84ff;--rail-new:#0a84ff;--rail-run:#47a4ff;--thumb:#828184;--shadow:none;
+const DARK = `--bg:#1b1a1d;--card:#19181b;--ink:#ececee;--title:#fff;--muted:#a6a5a8;--faint:#7c7b7e;--line:#262528;--chip:#262528;--chip-ink:#e6e6e8;
+--note:#222124;--fail:#f37c73;--fail-bg:#342121;--fail-dot:#fc6054;--warn:#e2b25c;--warn-bg:#33291a;--warn-dot:#e2a53c;--ok:#6cc79a;--ok-bg:#1c2b23;--mention:#3b9dff;
+--rail:#0084ff;--rail-new:#47a4ff;--rail-run:#47a4ff;--thumb:#828184;--shadow:none;
 --a0:#3879e3;--a1:#8156f2;--a2:#e04283;--a3:#2bb5a3;--a4:#e0962a;--a5:#6f7bf0`;
 
 export const RECEIPT_CSS = String.raw`
 :root{color-scheme:light dark}
 .rr{--bg:#f9f9f9;--card:#fff;--ink:#1a1a1a;--title:#000;--muted:#4f4f4f;--faint:#797979;--line:#e8e8e8;--chip:#efefef;--chip-ink:#1a1a1a;
 --note:#f3f3f3;--fail:#c2362d;--fail-bg:#fdeae8;--fail-dot:#fc6054;--warn:#8a5a0a;--warn-bg:#fbf1dc;--warn-dot:#e2a53c;--ok:#1f7a4a;--ok-bg:#e6f4ec;--mention:#066ce5;
---rail:#78bffe;--rail-new:#0064cc;--rail-run:#0064cc;--thumb:#737373;--shadow:0 1px 3px rgba(0,0,0,.06);
+--rail:#78bffe;--rail-new:#0064cc;--rail-run:#0064cc;--thumb:#737373;--shadow:0 1px 2px rgba(0,0,0,.04);
 --a0:#2a77e3;--a1:#8156f2;--a2:#e04283;--a3:#0d9488;--a4:#d97706;--a5:#4f46e5;--knock:var(--card);
 font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
 .rr[data-theme=dark],.dark .rr{${DARK}}
@@ -16,7 +16,7 @@ font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,san
 body.rr-page{margin:0;background:var(--bg);min-height:100vh}
 .rr-page .rr{background:var(--bg);padding:32px 16px 48px;min-height:100vh;box-sizing:border-box}
 .rr-card{position:relative;box-sizing:border-box;max-width:560px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
-.rr-head{display:flex;align-items:baseline;gap:9px;padding:16px 16px 2px}
+.rr-head{display:flex;align-items:baseline;gap:9px;padding:15px 16px 5px}
 .rr:not(.rr-live) .rr-card{overflow:clip}.rr:not(.rr-live) .rr-head{position:sticky;top:0;z-index:2;background:var(--card)}
 .rr-head h1{font-size:13px;font-weight:600;color:var(--title);margin:0;white-space:nowrap}
 .rr-task{color:var(--faint);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -31,22 +31,24 @@ body.rr-page{margin:0;background:var(--bg);min-height:100vh}
 .rr-gutter>svg{position:absolute;inset:0;width:100%;height:100%}
 .rr-gutter svg{overflow:visible}
 .rr-gutter .rail{fill:none;stroke:var(--rail);stroke-width:1.75;stroke-linecap:round}
-.rr-dot{fill:var(--rail);stroke:var(--knock);stroke-width:2}
+.rr-dot{fill:var(--rail);stroke:var(--knock);stroke-width:2;transition:fill .14s ease}
 .rr-dot.fail{fill:var(--fail-dot)}.rr-dot.warn{fill:var(--warn-dot)}
 .rr-dot.ask{fill:var(--card);stroke:var(--rail);stroke-width:1.75}
 .rr-dot.open{fill:var(--card);stroke:var(--rail);stroke-width:1.5;stroke-dasharray:2 2}
-.rr-halo{display:none;fill:none;stroke:var(--rail-run);stroke-width:3;opacity:.2}
-.rr-row.s-running .rr-halo,.rr-row.enter .rr-halo{display:inline}
+.rr-halo{display:none;fill:none;stroke:var(--rail-run);stroke-width:2;opacity:.22;transform-box:fill-box;transform-origin:center}
+.rr-row.s-running .rr-halo,.rr-row.working .rr-halo{display:inline}
+.rr-row.working:not(.pre) .rr-halo{animation:rr-halo .12s ease-out both}
 .rr-live .rr-row:last-child .rr-dot.ok:not(.ask){fill:var(--rail-new)}
-.rr-row.s-running .rr-dot.ok:not(.ask),.rr-row.enter .rr-dot.ok:not(.ask){fill:var(--rail-run)}
+.rr .rr-row.s-running .rr-dot.ok:not(.ask),.rr .rr-row.working .rr-dot.ok:not(.ask){fill:var(--rail-run)}
 .rr-row.pre .rr-dot,.rr-row.pre .rr-halo{visibility:hidden}
 .rr-main{padding:6px 0;min-width:0}
 .rr-line{margin:0;line-height:24px}
 .rr-row time{color:var(--faint);line-height:24px;padding-top:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rr-phase{display:grid;grid-template-columns:var(--rr-gutter,39px) 1fr;column-gap:14px;min-height:34px}
 .rr-phase h2{margin:0;font-size:12px;line-height:16px;font-weight:400;color:var(--faint);padding:17px 0 1px}
+.rr-list>.rr-phase:first-child{min-height:32px}.rr-list>.rr-phase:first-child h2{padding-top:15px}
 .rr-mark{--c:var(--faint);display:inline-block;width:12px;height:12px;fill:var(--c);vertical-align:middle;position:relative;top:-1px;margin-right:8px}
-.rr-row.s-running .rr-mark rect,.rr-row.enter .rr-mark rect{animation:rr-cell .9s steps(3,jump-none) infinite}
+.rr-row.s-running .rr-mark rect,.rr-row.working .rr-mark rect{animation:rr-cell .9s steps(3,jump-none) infinite}
 .rr-row .rr-mark rect:nth-child(3n+1){animation-delay:-.3s}.rr-row .rr-mark rect:nth-child(3n+2){animation-delay:-.6s}.rr-row .rr-mark rect:nth-child(2n){animation-duration:.7s}
 .rr-agent{font-weight:600}
 .rr-act{color:var(--muted)}
@@ -92,7 +94,8 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-live .rr-card{display:flex;flex-direction:column;max-height:min(var(--rr-max,482px),calc(100vh - 48px))}
 .rr-live .rr-head-slot{flex:none}.rr-live .rr-body{flex:1 1 auto;min-height:64px;max-height:none;scrollbar-width:none}
 .rr-live .rr-body::-webkit-scrollbar{display:none}
-.rr-thumb{position:absolute;right:4px;width:4px;border-radius:99px;background:var(--thumb);cursor:grab;touch-action:none}
+.rr-thumb{position:absolute;right:1px;width:4px;border-radius:99px;background:var(--thumb);cursor:grab;touch-action:none;opacity:0;transition:opacity .25s ease}
+.rr-thumb.show,.rr-thumb:hover,.rr-thumb:active{opacity:1;transition:opacity .08s ease}
 .rr-thumb::before{content:"";position:absolute;inset:0 -4px}
 .rr-live .rr-foot-slot{max-width:560px;margin:16px auto 0}
 .rr-live .rr-foot{background:none;padding:0 17px;color:var(--faint)}
@@ -103,9 +106,14 @@ a.rr-chip:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
 .rr-tools button,.rr-tools a{font:inherit;line-height:16px;font-size:11.5px;color:var(--faint);background:transparent;border:0;border-radius:6px;padding:3px 8px;cursor:pointer}
 .rr-tools a:hover,.rr-tools button:hover{color:var(--ink);background:var(--chip)}
 .rr-tools button:focus-visible,.rr-tools a:focus-visible{outline:2px solid var(--a0);outline-offset:1px}
-.rr-row.enter,.rr-phase.enter{animation:rr-enter .18s ease-out var(--rr-delay,0s) both}
-.rr-row.enter .rr-main{-webkit-mask:linear-gradient(100deg,#000 35%,rgba(0,0,0,.35) 50%,#000 65%) 100% 0/300% 100% no-repeat;mask:linear-gradient(100deg,#000 35%,rgba(0,0,0,.35) 50%,#000 65%) 100% 0/300% 100% no-repeat;animation:rr-sweep .5s calc(var(--rr-delay,0s) + .14s) ease-out both}
-@keyframes rr-enter{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:blur(0)}}
+.rr-row.enter,.rr-phase.enter{animation:rr-enter .16s ease-out both}
+.rr-row.enter time,.rr-phase.enter h2{animation:rr-rise .16s ease-out both}
+.rr-live .rr-badge{animation:rr-fade .14s ease-out both}
+.rr-row.enter .rr-main{-webkit-mask:linear-gradient(100deg,#000 35%,rgba(0,0,0,.35) 50%,#000 65%) 100% 0/300% 100% no-repeat;mask:linear-gradient(100deg,#000 35%,rgba(0,0,0,.35) 50%,#000 65%) 100% 0/300% 100% no-repeat;animation:rr-sweep .34s .1s ease-out both,rr-rise .16s ease-out both}
+@keyframes rr-enter{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
+@keyframes rr-rise{from{transform:translateY(4px)}to{transform:none}}
+@keyframes rr-fade{from{opacity:0}to{opacity:1}}
+@keyframes rr-halo{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:.22}}
 @keyframes rr-sweep{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
 @keyframes rr-cell{0%{opacity:.25}50%{opacity:.9}100%{opacity:.45}}
 @media (max-width:560px){.rr-row{grid-template-columns:var(--rr-gutter,39px) minmax(0,1fr)}.rr-gutter{grid-row:1/span 2}

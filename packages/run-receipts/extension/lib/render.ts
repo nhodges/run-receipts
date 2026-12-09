@@ -18,8 +18,10 @@ const X0 = 4; // x of the main rail
 const DOT_Y = 18; // y of a row's dot (centre of its first text line)
 const MIN_LANES = 3; // lanes the gutter always has room for, so text never shifts sideways when a fork arrives
 const GUTTER_PAD = 7; // room right of the last lane
-const PEEL_IN = 7; // a fork curve leaves the parent this far above the fork row's bottom edge (a short shared stem below the dot)
-const PEEL_OUT = 9; // ...and is vertical in its own lane this far into the next row. A merge mirrors both.
+/** A fork curve leaves the parent this far above the fork row's bottom edge, after a short shared stem below the dot. A merge mirrors it. */
+export const PEEL_IN = 10;
+const PEEL_SPAN = 16; // height of the curve out to the next lane...
+const PEEL_STEP = 3; // ...plus this much for every lane further out, so an outer branch sweeps a little longer than an inner one
 const PALETTE = 6;
 
 export const laneColor = (slot: number) => `var(--a${((slot % PALETTE) + PALETTE) % PALETTE})`;
@@ -70,7 +72,7 @@ export function formatDuration(msTotal: number): string {
 
 /**
  * The 3×3 cell pattern of an agent's mark, row by row. Derived only from the agent's name, so the same
- * agent gets the same mark in every receipt; always between four and six cells are lit.
+ * agent gets the same mark in every receipt; always between four and seven cells are lit.
  */
 export function glyphCells(name: string): boolean[] {
   let h = 2166136261;
@@ -85,7 +87,7 @@ export function glyphCells(name: string): boolean[] {
   const seed = h >>> 9;
   const lit = () => bits.toString(2).replace(/0/g, "").length;
   for (let i = 0; lit() < 4; i++) bits |= 1 << ((seed + i * 5) % 9);
-  for (let i = 0; lit() > 6; i++) bits &= ~(1 << ((seed + i * 7) % 9));
+  for (let i = 0; lit() > 7; i++) bits &= ~(1 << ((seed + i * 7) % 9));
   return Array.from({ length: 9 }, (_, i) => Boolean(bits & (1 << i)));
 }
 
@@ -131,7 +133,8 @@ function chipHtml(c: Chip, receipt: Receipt): string {
     : c.kind === "pr" && isGithub(href)
       ? GITHUB_MARK
       : `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[c.kind] ?? ICONS.tool}</svg>`;
-  const title = c.title ? ` title="${esc(c.title)}"` : "";
+  // A tooltip only when it says more than the chip already shows.
+  const title = c.title && c.title !== c.label ? ` title="${esc(c.title)}"` : "";
   const body = `${icon}<span>${esc(c.label)}</span>`;
   return href
     ? `<a class="rr-chip k-${esc(c.kind)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title}>${body}</a>`
@@ -192,10 +195,16 @@ export function layoutLanes(receipt: Receipt, items: Item[]): { lanes: LaneGeo[]
 const xOf = (col: number) => X0 + col * COL;
 const n = (v: number) => String(Math.round(v * 100) / 100);
 
-/** A fork curve from the parent lane (px) out to a lane (x), as offsets below its start; a merge is its mirror. */
-function peel(px: number, x: number): Array<[number, number]> {
-  const dx = x - px;
-  return [[px, 0], [px, 7], [px + dx * 0.25, 7.5], [px + dx * 0.5, 9.5], [px + dx * 0.75, 11.5], [x, 11], [x, PEEL_IN + PEEL_OUT]];
+/** Height of the fork/merge curve between a parent lane and a lane `lanesApart` columns away. */
+export const peelSpan = (lanesApart: number) => PEEL_SPAN + PEEL_STEP * (Math.max(1, Math.abs(lanesApart)) - 1);
+
+/**
+ * A fork curve from the parent lane (px) out to a lane (x): the four points of one cubic Bézier, as offsets
+ * below its start. It leaves and arrives vertical and never doubles back. A merge is its mirror.
+ */
+export function peel(px: number, x: number): Array<[number, number]> {
+  const h = peelSpan((x - px) / COL);
+  return [[px, 0], [px, h * 0.5], [x, h * 0.72], [x, h]];
 }
 
 /**
@@ -229,20 +238,22 @@ function railPieces(items: Item[], keys: string[], lanes: LaneGeo[]): string[][]
         // A short stem below the fork dot, then the branch peels off across the row boundary.
         const p = peel(px, x).map(([cx, cy]) => `${n(cx)} ${n(cy - PEEL_IN)}`);
         rows[a.i]!.push(vline(px, DOT_Y, "100%", owner, PEEL_IN));
-        rows[a.i]!.push(`<svg y="100%"><path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]} C${p[4]} ${p[5]} ${p[6]}"/></svg>`);
+        rows[a.i]!.push(`<svg y="100%"><path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]}"/></svg>`);
       }
+      // How far the curve reaches past the row boundary, into the row after a fork or the row before a merge.
+      const out = peelSpan(lane.col - lane.parentCol) - PEEL_IN;
       const from = a.t === "fork" ? a.i + 1 : a.i;
       const to = b.t === "merge" ? b.i - 1 : b.i;
       for (let r = from; r <= to; r++) {
-        const top = r === a.i ? DOT_Y : a.t === "fork" && r === a.i + 1 ? PEEL_OUT : 0;
+        const top = r === a.i ? DOT_Y : a.t === "fork" && r === a.i + 1 ? out : 0;
         if (r === b.i) rows[r]!.push(vline(x, top, DOT_Y, owner));
-        else if (b.t === "merge" && r === b.i - 1) rows[r]!.push(vline(x, top, "100%", owner, PEEL_OUT));
+        else if (b.t === "merge" && r === b.i - 1) rows[r]!.push(vline(x, top, "100%", owner, out));
         else rows[r]!.push(vline(x, top, "100%", owner));
       }
       if (b.t === "merge") {
         // Mirror of the fork: the lane stays vertical, then curves into the parent just above the merge dot.
         const p = peel(px, x).map(([cx, cy]) => `${n(cx)} ${n(PEEL_IN - cy)}`).reverse();
-        rows[b.i]!.push(`<path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]} C${p[4]} ${p[5]} ${p[6]}"/>`);
+        rows[b.i]!.push(`<path ${attrs(owner)} d="M${p[0]} C${p[1]} ${p[2]} ${p[3]}"/>`);
         rows[b.i]!.push(vline(px, PEEL_IN, DOT_Y, owner));
       }
     }
@@ -255,8 +266,8 @@ function dotSvg(entry: Entry, lanes: LaneGeo[]): string {
   const x = xOf(lane.col);
   if (entry.kind === "open") return `<circle class="rr-dot open" cx="${x}" cy="${DOT_Y}" r="3.5"/>`;
   const tone = entry.status === "failed" ? "fail" : entry.status === "warning" ? "warn" : "ok";
-  // The halo is always there; CSS shows it only while the row is new or running.
-  return `<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.5"/><circle class="rr-dot ${tone}${entry.kind === "ask" ? " ask" : ""}" cx="${x}" cy="${DOT_Y}" r="4"/>`;
+  // The halo is always there; CSS shows it only while the row's step is in flight.
+  return `<circle class="rr-halo" cx="${x}" cy="${DOT_Y}" r="6.1"/><circle class="rr-dot ${tone}${entry.kind === "ask" ? " ask" : ""}" cx="${x}" cy="${DOT_Y}" r="4"/>`;
 }
 
 export function entryHtml(e: Entry, receipt: Receipt, opts: RenderOptions): string {
@@ -296,6 +307,8 @@ export interface RowPart {
   entry?: string;
   /** The rail cell. Changes when rows arrive below; the live view patches it on its own. */
   gutter: string;
+  /** The row's dot (and halo) as it appears inside `gutter`; empty for a phase heading. */
+  dot: string;
   /** Everything right of the rail. */
   main: string;
   /** gutter + main. */
@@ -325,11 +338,11 @@ export function renderParts(receipt: Receipt, opts: RenderOptions = {}): BodyPar
     const gutter = `<div class="rr-gutter"><svg aria-hidden="true" focusable="false">${rail[i]!.join("")}${dot}</svg></div>`;
     if (it.type === "phase") {
       const main = `<h2>${esc(it.phase)}</h2>`;
-      return { key, cls: "rr-phase", gutter, main, html: gutter + main };
+      return { key, cls: "rr-phase", gutter, dot, main, html: gutter + main };
     }
     const e = it.entry;
     const main = entryHtml(e, receipt, opts);
-    return { key, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, gutter, main, html: gutter + main };
+    return { key, cls: `rr-row k-${e.kind} s-${e.status}`, entry: e.id, gutter, dot, main, html: gutter + main };
   });
   const working = opts.status?.working ?? receipt.working;
   const count = opts.status?.text ?? (receipt.working ? "Working" : countLabel(receipt.totals.events));
