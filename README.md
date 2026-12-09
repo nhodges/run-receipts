@@ -12,7 +12,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/receipt-dark.png">
-  <img src="docs/receipt-light.png" width="480" alt="A Run Receipt for a coding run: Plan, Build and Test phases, two sub-agent lanes that fork and merge, a failing test run and the fix">
+  <img src="docs/receipt-light.png" width="480" alt="A coding run printed on receipt tape with bracketed sub-agent lanes, a test failure and the final totals">
 </picture>
 
 - **Live view** while the agent works: the log follows new rows unless you've scrolled up.
@@ -63,16 +63,16 @@ node run-receipts/packages/run-receipts/dist/cli.mjs render session_*.ndjson -o 
 
 ### From events to rows
 
-- **One row per call.** `call.requested` opens the row (shown as *running*: a ringed dot and a flickering agent mark). `call.settled` updates that row in place. eve's hidden calls and task controls are skipped.
-- **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. The lane bends back into the main rail at the row where the parent recorded the sub-agent's result (**got the result from**). Sub-agents of one hand-off whose results come back together share that row and its dot (**got the results from**); a result that returns later, after other work, gets its own. Either way it says a result came back, not that it was used. Lanes are drawn dot to dot and stop at their latest dot. A lane with no recorded result stays open and ends in **No return recorded**.
+- **One row per call.** `call.requested` opens the line item. The live printer shows the current work as new lines arrive. `call.settled` updates that row in place. eve's hidden calls and task controls are skipped.
+- **Sub-agents.** Agent calls made in the same model step share one hand-off row, and their lanes fork out of it. Each lane holds the rows from that sub-agent's own session. Each bracket closes on the row where the parent recorded that sub-agent's result (**got the result from**). Results that come back together share a row (**got the results from**). A later return gets its own row. A lane with no recorded result stays open and ends in **No return recorded**.
 - **Failures and warnings.** Failed calls and failing test runs are red. Badges come from the runner's own summary (`2 of 9 failed`, from node:test, Jest, Vitest or pytest output). A non-zero exit from a command that isn't a test run, or a denied or cancelled call, is an amber warning.
 - **Diff counts only when they're attributable.** `edit_file` has its own before and after text. A new file counts its lines. A rewrite gets counts only if the receipt saw the full previous content from an untruncated `read_file` or an earlier write in the same session. Shell commands never get counts, and because a command may have changed any file, the receipt forgets that session's earlier file contents after one (or after a failed write). It can't see writes made by another sub-agent in a shared workspace, so a rewrite's count assumes nobody else touched the file. A diff too large to compute exactly shows no count rather than a guess.
 - **Totals.** *Files changed* counts files the agent wrote or edited with file tools, and only edits that went through (shell writes can't be attributed); *files only read* are listed separately. *Failed steps* counts every row that failed during the run, including a test run that a later fix turned green; the summary line shows the last test result.
-- **PRs.** A tool result that contains a GitHub pull-request URL gets a PR chip. The row says *opened* only for a tool whose name says it opens or creates PRs (`open_pr`, `create_pull_request`, …); any other tool (`get_pr`, `list_prs`, …) *linked* it. A tool can return `stub: true` to mark a stand-in, and the chip then reads `PR #218 (stub)`.
+- **PRs.** A tool result that contains a GitHub pull-request URL gets a bold PR link. The row says *opened* only for a tool whose name says it opens or creates PRs (`open_pr`, `create_pull_request`, …); any other tool (`get_pr`, `list_prs`, …) *linked* it. A tool can return `stub: true` to mark a stand-in, and the link then reads `PR #218 (stub)`.
 - **Phases.** Plan, then Build, then Test, inferred from what the agent does: reads, then writes and hand-offs, then test commands. Phases never step back, so a fix after a failing test stays under Test. Once the agent calls `receipts__phase` (the example names its phases this way), inference stops and phases change only when it calls the tool again.
 - **Failure details.** A failing test row keeps the names of the failing cases (`✖ …`, `not ok …`, redacted) behind the row's red badge: the row stays one line until you click the badge. The transcript prints them under the row.
 - **Notes.** Narration such as "Looking for float math first." becomes a quote on the row it leads into; the receipt and transcript show it, the live view keeps rows to one line and leaves it out. Notes left with `receipts__note` and the final reply (a *wrapped up* row) show everywhere.
-- **Agents and times.** Each agent gets a 3×3 dot-matrix mark whose pattern comes from its name, so the same agent looks the same in every receipt. The rail is one colour for every lane; only the marks carry agent colour. Every row shows its time to the minute.
+- **Agents and times.** Boxed agent codes match their lane’s stroke pattern. Each line starts with a 24-hour timestamp, and results such as line changes or test counts sit on the right.
 - **Live header.** The live view says *Working* while a step is in flight and the count of rows on screen between steps. Rows that arrive together appear one at a time.
 - **Order.** Rows are sorted by time, with fork → lane rows → merge as hard constraints, so receipts are stable even when sub-agent streams are read late. Replayed stream lines are deduplicated: typed records by their eve position, raw wire lines by content. The live view reconnects after a dropped stream without duplicating rows.
 
@@ -128,8 +128,4 @@ The golden fixtures in `packages/run-receipts/test/fixtures/` are real eve 1.10.
 
 ## Credits
 
-The layout (a rail with sub-agent lanes, phase headings, chips) was inspired by the Agent Activity Log design by [@flohoeller](https://x.com/flohoeller) for Affect UI. Run Receipts is an independent implementation built on eve's session stream: no code or assets from it.
-
-## License
-
-MIT
+Thanks to [@flohoeller](https://x.com/flohoeller) for Agent Activity Log for Affect UI, which inspired us to show an agent run as a readable activity log with sub-agent lanes. Run Receipts is an independent, open-source, eve-native project with its own visual design. It reads eve’s session stream and gives you a zero-network, single-file receipt with failure details and totals, plus a plain-text transcript you can keep after the run.
